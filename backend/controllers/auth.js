@@ -2,7 +2,7 @@ import {
     registerUser,
     loginUser,
     getCurrentUser
-} from "../services/authService.js";
+} from "../services/auth.js";
 
 const cookieOptions = {
     httpOnly: true,

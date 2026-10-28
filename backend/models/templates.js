@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { whatsappDB } from "../core/database";
 
 const templateSchema = new mongoose.Schema(
     {
@@ -56,6 +57,6 @@ const templateSchema = new mongoose.Schema(
     }
 );
 
-const Template = mongoose.model("Template", templateSchema);
+const Template = whatsappDB.model("Template", templateSchema);
 
 export default Template;

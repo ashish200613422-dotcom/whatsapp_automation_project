@@ -1,24 +1,35 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
   Activity, ArrowRight, BarChart3, Bell, Bot, CalendarDays, CheckCircle2,
   ChevronDown, ChevronRight, CircleHelp, Clock3, FileText, LayoutDashboard,
-  LogOut, Menu, MessageCircle, MessageSquareText, MoreHorizontal, Plus,
-  ShieldCheck, Users, X, Zap, type LucideIcon,
+  List, LogOut, Menu, MessageCircle, MessageSquareText, MoreHorizontal, Plus,
+  Settings, ShieldCheck, Users, X, Zap, type LucideIcon,
 } from "lucide-react";
-import { Ads, Agent, AuthScreen, Contacts as ContactsView, FeatureList, History as HistoryView, LiveChat as LiveChatView, Pricing, Setup } from "./screens";
-import { CampaignWorkspace, type CampaignSection } from "./plan-surfaces";
+import { Ads } from "../../ads/components/Ads";
+import { Agent } from "../../ai-agent/components/Agent";
+import { Contacts as ContactsView } from "../../contacts/components/Contacts";
+import { History as HistoryView } from "../../history/components/History";
+import { LiveChat as LiveChatView } from "../../inbox/components/LiveChat";
+import { FeatureList } from "../../marketing/components/FeatureList";
+import { Pricing } from "../../pricing/components/Pricing";
+import { CampaignWorkspace, type CampaignSection } from "../../campaigns/components/CampaignWorkspace";
+import { TemplatesPage } from "../../templates/components/TemplatesPage";
+import { Setup } from "../../whatsapp-setup/components/Setup";
+import { WorkspaceTools, type ToolTab } from "./WorkspaceTools";
+import type { Campaign } from "../../campaigns/types";
+import type { Person } from "../../contacts/types";
+import type { WorkspacePage } from "../types";
+import { workspaceRoutes } from "../routes";
 
-type Page = "Dashboard" | "Live chat" | "History" | "AI Agent" | "Contacts" | "Campaigns" | "Ads Manager" | "Plans & pricing" | "Features" | "WhatsApp setup";
-type Person = { name: string; initials: string; phone: string; email: string; segment: string; consent: boolean; tone: string };
-type Campaign = { name: string; kind: string; audience: string; status: string; date: string };
-
-const nav: { label: Page; icon: LucideIcon }[] = [
+const nav: { label: WorkspacePage; icon: LucideIcon }[] = [
   { label: "Dashboard", icon: LayoutDashboard }, { label: "Live chat", icon: MessageCircle },
   { label: "History", icon: Clock3 }, { label: "AI Agent", icon: Bot },
   { label: "Contacts", icon: Users }, { label: "Campaigns", icon: Zap },
-  { label: "Ads Manager", icon: BarChart3 },
+  { label: "Templates", icon: List }, { label: "Ads Manager", icon: BarChart3 },
+  { label: "Settings", icon: Settings },
 ];
 const initialPeople: Person[] = [
   { name: "Olivia Rhye", initials: "OR", phone: "+1 415 555 0132", email: "olivia@acme.co", segment: "VIP customers", consent: true, tone: "rose" },
@@ -47,11 +58,10 @@ function Modal({ title, detail, close, children }: { title: string; detail: stri
   return <div className="modal-shade" onMouseDown={(event) => event.target === event.currentTarget && close()}><section className="modal" role="dialog" aria-modal="true"><header><div><h2>{title}</h2><p>{detail}</p></div><button className="icon-button" onClick={close} aria-label="Close"><X size={18} /></button></header>{children}</section></div>;
 }
 
-export default function Workspace() {
-  const [page, setPage] = useState<Page>("Dashboard");
+export default function Workspace({ page }: { page: WorkspacePage }) {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState<"contact" | "campaign" | null>(null);
   const [csvPreviewOpen, setCsvPreviewOpen] = useState(false);
@@ -69,6 +79,7 @@ export default function Workspace() {
   const [agentTab, setAgentTab] = useState("Business profile");
   const [adTab, setAdTab] = useState("AI ad agent");
   const [campaignSection, setCampaignSection] = useState<CampaignSection>("Campaigns");
+  const [settingsTab, setSettingsTab] = useState<ToolTab>("Opt-in management");
   const [templateRemaining, setTemplateRemaining] = useState(3);
   const [whatsappStatus, setWhatsappStatus] = useState<"Not connected" | "Pending" | "Connected">("Not connected");
   const [contactConsent, setContactConsent] = useState(false);
@@ -77,7 +88,7 @@ export default function Workspace() {
   const [replies, setReplies] = useState<string[]>([]);
 
   function notify(message: string) { setToast(message); window.setTimeout(() => setToast(""), 3600); }
-  function navTo(next: Page) { setPage(next); setMenuOpen(false); }
+  function navTo(next: WorkspacePage) { router.push(workspaceRoutes[next]); setMenuOpen(false); }
   function submitContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: Person = { name: contactName, initials: contactName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase(), phone: contactPhone, email: contactEmail || "No email", segment: "New leads", consent: contactConsent, tone: "green" };
@@ -98,8 +109,6 @@ export default function Workspace() {
     setModal(null); notify("Campaign saved as a local draft. Nothing was scheduled or sent.");
   }
 
-  if (signedOut) return <AuthScreen onEnter={() => setSignedOut(false)} />;
-
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
       <div className="brand"><span className="brand-mark"><MessageCircle size={19} fill="currentColor" /></span>loopline<button className="icon-button mobile-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
@@ -108,17 +117,19 @@ export default function Workspace() {
       <div className="sidebar-bottom"><div className="trial-card"><span className="trial-icon"><Zap size={15} /></span><b>Your trial is underway</b><p>Explore the workspace and shape your first customer journey.</p><Button secondary onClick={() => navTo("Plans & pricing")}>Explore plans <ArrowRight size={14} /></Button><div className="trial-meter"><i /></div><small>5 of 14 days remaining</small></div><button className="nav-link" onClick={() => notify("Help center is a demo placeholder.")}><CircleHelp size={17} /><span>Help & support</span></button><button className="user-row" onClick={() => setProfileOpen(!profileOpen)}><Avatar /><span><b>Aanya Kapoor</b><small>Owner</small></span><MoreHorizontal size={17} /></button></div>
     </aside>
     {menuOpen && <button className="scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
-    <div className="main-column"><header className="topbar"><div className="crumb"><button className="icon-button mobile-open" aria-label="Open menu" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><span>Workspace</span><ChevronRight size={14} /><b>{page}</b></div><div className="top-actions"><button className="top-link" onClick={() => navTo("Features")}>Features</button><button className="top-link top-plans" onClick={() => navTo("Plans & pricing")}>Buy plans</button><span className="demo-dot">Demo workspace</span><button className={`connection-pill connection-${whatsappStatus.toLowerCase().replace(" ", "-")}`} onClick={() => navTo("WhatsApp setup")}><i /> WhatsApp <em>{whatsappStatus}</em><ChevronDown size={13} /></button><button className="icon-button notification" aria-label="Notifications" onClick={() => notify("You’re all caught up.")}><Bell size={18} /><i /></button><div className="profile-wrap"><button className="profile-button" onClick={() => setProfileOpen(!profileOpen)}><Avatar small /><ChevronDown size={13} /></button>{profileOpen && <div className="profile-menu"><b>Aanya Kapoor</b><span>aanya@acmestudio.co</span><span>Free trial · 5 days remaining</span><button onClick={() => navTo("Plans & pricing")}>Plan & subscription</button><button onClick={() => setSignedOut(true)}><LogOut size={14} /> Sign out</button></div>}</div></div></header>
+    <div className="main-column"><header className="topbar"><div className="crumb"><button className="icon-button mobile-open" aria-label="Open menu" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><span>Workspace</span><ChevronRight size={14} /><b>{page}</b></div><div className="top-actions"><button className="top-link" onClick={() => navTo("Features")}>Features</button><button className="top-link top-plans" onClick={() => navTo("Plans & pricing")}>Buy plans</button><span className="demo-dot">Demo workspace</span><button className={`connection-pill connection-${whatsappStatus.toLowerCase().replace(" ", "-")}`} onClick={() => navTo("WhatsApp setup")}><i /> WhatsApp <em>{whatsappStatus}</em><ChevronDown size={13} /></button><button className="icon-button notification" aria-label="Notifications" onClick={() => notify("You’re all caught up.")}><Bell size={18} /><i /></button><div className="profile-wrap"><button className="profile-button" onClick={() => setProfileOpen(!profileOpen)}><Avatar small /><ChevronDown size={13} /></button>    {profileOpen && <div className="profile-menu"><b>Aanya Kapoor</b><span>aanya@acmestudio.co</span><span>Free trial · 5 days remaining</span><button onClick={() => navTo("Plans & pricing")}>Plan & subscription</button><button onClick={() => router.push("/login")}><LogOut size={14} /> Sign out</button></div>}</div></div></header>
       <main className="content">{page === "Dashboard" && <Dashboard onNavigate={navTo} notify={notify} campaigns={campaigns} whatsappStatus={whatsappStatus} />}
         {page === "Live chat" && <LiveChatView chatIndex={chatIndex} setChatIndex={setChatIndex} reply={reply} setReply={setReply} replies={replies} setReplies={setReplies} people={people} notify={notify} />}
         {page === "History" && <HistoryView search={search} setSearch={setSearch} people={people} notify={notify} />}
         {page === "AI Agent" && <Agent tab={agentTab} setTab={setAgentTab} notify={notify} />}
         {page === "Contacts" && <><div className="plan-campaign-entry"><span><b>Import contacts from CSV</b><small>Review a sample import preview. No file is read or contacts are imported.</small></span><Button secondary icon={FileText} onClick={() => setCsvPreviewOpen(true)}>Preview sample import</Button></div><ContactsView people={people} search={search} setSearch={setSearch} onAdd={() => setModal("contact")} notify={notify} /></>}
         {page === "Campaigns" && <CampaignWorkspace campaigns={campaigns} onCreate={openCampaign} onNavigate={navTo} notify={notify} section={campaignSection} setSection={setCampaignSection} onPlans={() => navTo("Plans & pricing")} templateRemaining={templateRemaining} setTemplateRemaining={setTemplateRemaining} />}
+        {page === "Templates" && <TemplatesPage />}
         {page === "Ads Manager" && <Ads tab={adTab} setTab={setAdTab} notify={notify} />}
         {page === "WhatsApp setup" && <Setup notify={notify} status={whatsappStatus} setStatus={setWhatsappStatus} />}
         {page === "Plans & pricing" && <Pricing notify={notify} />}
         {page === "Features" && <FeatureList onNavigate={navTo} />}
+        {page === "Settings" && <WorkspaceTools tab={settingsTab} setTab={setSettingsTab} onPlans={() => navTo("Plans & pricing")} notify={notify} templateRemaining={templateRemaining} />}
       </main><footer className="footer"><span>Loopline <i>/</i> Customer conversations, thoughtfully handled.</span><span>Demo workspace · No messages are sent</span></footer></div>
     {modal === "contact" && <Modal title="Add a contact" detail="This contact will only be added to the demo workspace." close={() => setModal(null)}><form className="form" onSubmit={submitContact}><label>Name<input required value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Customer name" /></label><label>Phone number<input required value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="+1 555 000 0000" /></label><label>Email address<input type="email" value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="name@example.com" /></label><label className="consent"><input type="checkbox" checked={contactConsent} onChange={(event) => setContactConsent(event.target.checked)} /> Customer has explicitly opted in to WhatsApp messages</label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => setModal(null)}>Cancel</button><Button type="submit">Add to demo contacts</Button></div></form></Modal>}
     {modal === "campaign" && <Modal title="Create a campaign draft" detail="Review your audience and message before saving this local preview." close={() => setModal(null)}><form className="form campaign-draft-form" onSubmit={submitCampaign}><label>Campaign name<input required value={campaignName} onChange={(event) => setCampaignName(event.target.value)} placeholder="October product update" /></label><label>Campaign type<select value={campaignKind} onChange={(event) => setCampaignKind(event.target.value)}><option>Broadcast</option><option>API campaign</option><option>QR campaign</option><option>Campaign Agent</option></select></label><label>Audience<select value={campaignAudience} onChange={(event) => setCampaignAudience(event.target.value)}><option>All opted-in contacts</option><option>VIP customers · opted in</option><option>New leads · opted in</option></select><small>Only opted-in audiences are available in this demo. Contacts without confirmed consent are excluded.</small></label><label>Message or template preview<textarea rows={3} value={campaignMessage} onChange={(event) => setCampaignMessage(event.target.value)} placeholder="Write a sample message or describe the template..." /></label><label>Optional planned date and time<input type="datetime-local" value={campaignSchedule} onChange={(event) => setCampaignSchedule(event.target.value)} /><small>Saved as draft metadata only. This will not schedule or send a message.</small></label><div className="notice"><ShieldCheck size={16} /> WhatsApp consent and approved-template rules apply. No campaign is sent, scheduled, or submitted.</div><div className="campaign-draft-summary"><b>Review summary</b><span>{campaignKind} <i>·</i> {campaignAudience}</span><small>{campaignMessage || "No message content added yet."}</small></div><div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => setModal(null)}>Cancel</button><Button type="submit">Save local draft</Button></div></form></Modal>}
@@ -127,7 +138,7 @@ export default function Workspace() {
   </div>;
 }
 
-function Dashboard({ onNavigate, notify, campaigns, whatsappStatus }: { onNavigate: (page: Page) => void; notify: (message: string) => void; campaigns: Campaign[]; whatsappStatus: "Not connected" | "Pending" | "Connected" }) {
+function Dashboard({ onNavigate, notify, campaigns, whatsappStatus }: { onNavigate: (page: WorkspacePage) => void; notify: (message: string) => void; campaigns: Campaign[]; whatsappStatus: "Not connected" | "Pending" | "Connected" }) {
   const metrics = [["Messages sent", "12,486", "+18.4%", MessageSquareText], ["Customers engaged", "3,204", "+12.8%", Users], ["Reply rate", "68.2%", "+4.6%", Activity]] as const;
   return <><div className="demo-data-banner"><ShieldCheck size={14} /> Demo dashboard · Sample metrics and activity are illustrative, not live account data.</div><div className="page-title dashboard-title"><div><div className="eyebrow">MONDAY, OCTOBER 19, 2026</div><h1>Good morning, Aanya <span>✳</span></h1><p>Here’s what’s happening with your customer conversations.</p></div><div className="title-actions"><Button secondary icon={CalendarDays} onClick={() => notify("Date range is a demo control.")}>Last 30 days <ChevronDown size={13} /></Button><Button icon={Plus} onClick={() => onNavigate("Campaigns")}>Create campaign</Button></div></div><div className="dashboard-grid"><div className="dashboard-main"><div className="metric-grid">{metrics.map(([label, value, change, Icon]) => <article className="metric" key={label}><div><span>{label}</span><i><Icon size={17} /></i></div><strong>{value}</strong><small><b>{change}</b> vs. previous 30 days</small><div className="sparkline">{[24, 42, 31, 56, 47, 66, 53, 84, 71, 94].map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</div></article>)}</div><section className="panel performance"><header><div><span className="eyebrow">PERFORMANCE</span><h2>Conversations over time</h2></div><button className="select" onClick={() => notify("Weekly view selected.")}>Weekly <ChevronDown size={13} /></button></header><div className="chart-total"><strong>8,942</strong><span>conversations</span><b>↗ 16.2%</b></div><div className="chart"><div className="chart-labels"><span>3k</span><span>2k</span><span>1k</span><span>0</span></div><div className="chart-body"><div className="gridlines"><i /><i /><i /><i /></div><svg viewBox="0 0 700 180" preserveAspectRatio="none" aria-label="Conversation activity trending upward"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#177c59" stopOpacity=".2" /><stop offset="1" stopColor="#177c59" stopOpacity="0" /></linearGradient></defs><path d="M0 145 C45 136 50 119 90 128 S137 105 174 113 S218 78 255 97 S296 112 338 83 S378 93 419 68 S470 77 505 54 S554 75 588 43 S641 62 700 20 V180 H0Z" fill="url(#fill)" /><path d="M0 145 C45 136 50 119 90 128 S137 105 174 113 S218 78 255 97 S296 112 338 83 S378 93 419 68 S470 77 505 54 S554 75 588 43 S641 62 700 20" fill="none" stroke="#177c59" strokeWidth="3" strokeLinecap="round" /></svg><div className="chart-days"><span>Sep 21</span><span>Sep 26</span><span>Oct 1</span><span>Oct 6</span><span>Oct 11</span><span>Oct 16</span><span>Oct 19</span></div></div></div></section><section className="panel recent"><header><div><span className="eyebrow">CAMPAIGNS</span><h2>Recent activity</h2></div><button className="link-button" onClick={() => onNavigate("Campaigns")}>View all <ArrowRight size={14} /></button></header><CampaignTable rows={campaigns.slice(0, 3)} compact /></section></div><aside className="dashboard-aside"><section className="connect-card"><div className="connect-top"><span className="wa-symbol"><MessageCircle size={20} /></span><Pill tone={whatsappStatus === "Connected" ? "green" : whatsappStatus === "Pending" ? "amber" : "amber"}>{whatsappStatus}</Pill></div><h2>{whatsappStatus === "Connected" ? "WhatsApp connected" : whatsappStatus === "Pending" ? "Setup in progress" : "Connect your WhatsApp"}</h2><p>{whatsappStatus === "Connected" ? "Connected status shown for this local UI demo." : "Connect a business number to start managing customer conversations in one place."}</p><div className="connect-steps"><span>{whatsappStatus === "Connected" ? "✓" : "○"} Business profile</span><span>{whatsappStatus === "Connected" ? "✓" : "○"} Phone number</span><span>{whatsappStatus === "Connected" ? "✓" : "○"} Message templates</span></div><Button onClick={() => onNavigate("WhatsApp setup")}>{whatsappStatus === "Connected" ? "View setup" : whatsappStatus === "Pending" ? "Continue setup" : "Set up WhatsApp"} <ArrowRight size={14} /></Button><small><ShieldCheck size={13} /> Status is a local demo state, not a real connection.</small></section><section className="panel channel"><header><div><span className="eyebrow">ENGAGEMENT</span><h2>By channel</h2></div><button className="icon-button" onClick={() => notify("Channel breakdown is sample data.")}><MoreHorizontal size={17} /></button></header><div className="channel-row"><div className="donut"><div><b>3,204</b><small>people</small></div></div><div className="legend"><span><i />WhatsApp <b>72%</b></span><span><i />Web chat <b>18%</b></span><span><i />Other <b>10%</b></span></div></div></section><section className="panel activity-panel"><header><div><span className="eyebrow">TEAM</span><h2>Recent activity</h2></div><button className="icon-button" onClick={() => onNavigate("History")}><ArrowRight size={15} /></button></header><ActivityLine initials="AK" title="Aanya replied to Olivia" detail="Everyday Tote enquiry · 2m ago" /><ActivityLine initials="MR" title="Maya updated a campaign" detail="October product update · 24m ago" /><ActivityLine initials="AI" title="Agent answered a question" detail="Shipping & returns · 1h ago" /></section></aside></div></>;
 }

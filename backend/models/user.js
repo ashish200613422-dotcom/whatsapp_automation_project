@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { userDB } from "../core/database.js";
+
 
 const userSchema = new mongoose.Schema(
     {
@@ -33,6 +35,6 @@ const userSchema = new mongoose.Schema(
     }
 );
 
-const User = mongoose.model("User", userSchema);
+const User = userDB.model("User", userSchema);
 
 export default User;

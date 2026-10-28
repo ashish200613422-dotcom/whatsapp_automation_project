@@ -1,0 +1,8 @@
+import { ArrowRight, Search } from "lucide-react";
+import type { Person } from "../../contacts/types";
+import { PageHeading, Avatar, Pill } from "../../../components/ui/ui";
+
+export function History({ search, setSearch, people, notify }: { search: string; setSearch: (value: string) => void; people: Person[]; notify: (message: string) => void }) {
+  const shown = people.filter((person) => person.name.toLowerCase().includes(search.toLowerCase()));
+  return <><PageHeading title="Conversation history" detail="Review what customers asked and how your team responded." /><section className="panel history-panel"><div className="list-toolbar"><label className="search-box"><Search size={15} /><input placeholder="Search by name or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></label><span>Showing {shown.length} of 248 conversations</span></div>{shown.map((person, index) => <article className="history-row" key={person.email}><Avatar person={person} /><div><header><b>{person.name}</b><small>{index === 0 ? "Today, 10:41 AM" : `${index + 1} days ago`}</small></header><p><b>Customer:</b> {index === 0 ? "Does it fit a 13-inch laptop? And is the strap adjustable?" : "Can you share more details about this product?"}</p><p><b>Response:</b> {index === 0 ? "It does, yes! The strap adjusts from 18 to 24 inches." : "Our team replied and shared the relevant details."}</p><span className="history-tag">Product question</span><Pill tone="green">Resolved</Pill></div><button className="link-button" onClick={() => notify(`Opening ${person.name} history (demo).`)}>View <ArrowRight size={14} /></button></article>)}</section></>;
+}

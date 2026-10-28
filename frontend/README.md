@@ -1,34 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend
 
-## Getting Started
+The frontend is a Next.js App Router application. Route files stay in `src/app`; product UI and behavior live in feature modules.
 
-First, run the development server:
+## Architecture
+
+```text
+src/
+  app/
+    (auth)/                 Login and registration routes
+      login/page.tsx
+      register/page.tsx
+    (workspace)/            Dashboard, campaigns, templates, settings, and other workspace routes
+      dashboard/page.tsx
+      campaigns/page.tsx
+      templates/page.tsx
+      templates/create/page.tsx
+      templates/[id]/page.tsx
+      settings/page.tsx
+    layout.tsx               Root layout and global styles
+  components/
+    ui/                     Shared UI primitives
+    layout/                 Shared layout components (add when shared chrome is extracted)
+  features/
+    <feature>/
+      components/           Feature-owned screens and components
+      types.ts              Feature-owned domain types, when needed
+```
+
+The root route redirects to `/dashboard`. Authentication pages are available at `/login` and `/register`; workspace screens have dedicated routes such as `/campaigns`, `/templates`, `/templates/create`, `/templates/[id]`, and `/settings`. Route groups organize pages without adding URL segments. The workspace feature composes the existing demo screens, while reusable UI primitives live in `src/components/ui`.
+
+Campaign planning and template management have separate feature folders. Workspace settings and reusable settings controls live in `features/workspace`. Keep API clients in a feature's `services/` folder when real feature-specific API calls are introduced; the current frontend uses local demo state, so it does not need placeholder services. Login, registration, and third-party integrations remain frontend demos and do not authenticate with the backend.
+
+The current visual system is loaded globally from `src/app/layout.tsx`. Keep shared/global styles there and avoid adding styles to a feature unless they can be safely scoped to that feature.
+
+## Development
+
+Run commands from this directory:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run lint
+npm run build
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

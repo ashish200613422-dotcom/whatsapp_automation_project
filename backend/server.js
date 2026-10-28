@@ -1,10 +1,10 @@
 import app from "./app.js";
 import config from "./core/config.js";
-import { connectDatabase } from "./core/database.js";
+import  connection  from "./core/database.js";
 
 const startServer = async () => {
 try {
-await connectDatabase();
+await connection.asPromise();
 
 
     app.listen(config.port, () => {

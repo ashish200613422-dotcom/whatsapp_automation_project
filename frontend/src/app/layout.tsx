@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./workspace.css";
 import "./plan-surfaces.css";
+import "./typography.css";
 
 export const metadata: Metadata = {
   title: "Loopline | Customer conversations",

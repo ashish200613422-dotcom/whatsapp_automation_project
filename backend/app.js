@@ -60,6 +60,10 @@ app.use((err, req, res, next) => {
 
     const statusCode = err.statusCode || 500;
 
+    if (statusCode === 500) {
+        console.error("API request failed:", err);
+    }
+
     res.status(statusCode).json({
         message:
             statusCode === 500

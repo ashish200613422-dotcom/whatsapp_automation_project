@@ -1,0 +1,1 @@
+export type WorkspacePage = "Dashboard" | "Live chat" | "History" | "AI Agent" | "Contacts" | "Campaigns" | "Templates" | "Ads Manager" | "Plans & pricing" | "Features" | "WhatsApp setup" | "Settings";

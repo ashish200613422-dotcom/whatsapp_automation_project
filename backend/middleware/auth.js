@@ -14,7 +14,7 @@ export const protect = (req, res, next) => {
 
         const decoded = jwt.verify(
             token,
-            config.jwtSecret
+            config.JWT_SECRET
         );
 
         req.user = {

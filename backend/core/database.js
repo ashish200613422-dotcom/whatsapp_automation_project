@@ -1,37 +1,16 @@
 import mongoose from "mongoose";
-import config from "./config.js";
+import "./config.js";
 
-if (!config.MONGO_URL) {
-throw new Error("MONGO_URL is missing from the .env file");
-}
+const connection = mongoose.createConnection(
+    process.env.MONGO_URL
+);
 
-const whatsappDB = mongoose.createConnection(config.MONGO_URL, {
-dbName: "whatsapp_automation"
+export const userDB = connection.useDb("user_database");
+
+export const whatsappDB = connection.useDb("whatsapp_automation");
+
+connection.on("connected", () => {
+    console.log("MongoDB connected successfully");
 });
 
-const userDB = mongoose.createConnection(config.MONGO_URL, {
-dbName: "user_database"
-});
-
-async function connectDatabase() {
-try {
-await Promise.all([
-whatsappDB.asPromise(),
-userDB.asPromise()
-]);
-
-    console.log("WhatsApp database connected successfully");
-    console.log("User database connected successfully");
-
-} catch (error) {
-    console.error("MongoDB connection failed:", error.message);
-    throw error;
-}
-
-}
-
-export {
-whatsappDB,
-userDB,
-connectDatabase
-};
+export default connection;

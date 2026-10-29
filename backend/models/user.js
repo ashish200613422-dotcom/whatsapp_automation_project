@@ -1,6 +1,7 @@
-import mongoose from "mongoose";
+
 import { userDB } from "../core/database.js";
 
+import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
     {
@@ -20,14 +21,18 @@ const userSchema = new mongoose.Schema(
 
         password: {
             type: String,
-            required: true,
             select: false
         },
 
-        role: {
+        googleId: {
             type: String,
-            enum: ["user", "admin"],
-            default: "user"
+            unique: true,
+            sparse: true
+        },
+
+        profilePicture: {
+            type: String,
+            default: null
         }
     },
     {

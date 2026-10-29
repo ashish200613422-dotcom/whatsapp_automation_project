@@ -15,8 +15,11 @@ WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,
 WHATSAPP_BUSINESS_ACCOUNT_ID: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
 
 frontendUrl: process.env.FRONTEND_URL,
-nodeEnv: process.env.NODE_ENV || "development"
+nodeEnv: process.env.NODE_ENV || "development",
 
+googleClientId: process.env.googleClientId,
+googleClientSecret: process.env.googleClientSecret,
+googleCallbackUrl: process.env.googleCallbackUrl
 };
 
 export default config;

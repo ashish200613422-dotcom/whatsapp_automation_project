@@ -1,9 +1,12 @@
 import express from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import googleAuth from "./routes/googleAuth.js"
 
 import auth from "./routes/auth.js";
 import config from "./core/config.js";
+
+import authMiddleware from "./middleware/auth.js"
 
 const app = express();
 
@@ -27,18 +30,18 @@ app.use(
     })
 );
 
+app.use(authMiddleware);
 
 // Authentication routes
 
 app.use("/api/auth", auth);
-
+app.use("/api/auth",googleAuth);
 
 // Test route
 
 app.get("/", (req, res) => {
     console.log("WhatsApp Automation API is running")
-    res.sendStatus(204);
-    res.json({
+    res.status(200).json({
         message: "WhatsApp Automation API is running"
     });
 });

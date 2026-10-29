@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 import config from "../core/config.js";
 
-export const protect = (req, res, next) => {
+export const authMiddleware = (req, res, next) => {
     try {
         const token = req.cookies.access_token;
 

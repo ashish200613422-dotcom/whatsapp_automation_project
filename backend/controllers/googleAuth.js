@@ -1,10 +1,10 @@
-import passport from "../config/passport.js";
+import passport from "../core/passport.js";
 
 import {
     generateAccessToken
-} from "../services/googleAuthService.js";
+} from "../services/googleAuth.js";
 
-import config from "../config/config.js";
+import config from "../core/config.js";
 
 export const startGoogleAuth = passport.authenticate("google", {
     scope: ["profile", "email"],

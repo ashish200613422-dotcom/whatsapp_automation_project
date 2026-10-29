@@ -3,9 +3,10 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
-import { Action } from "../../../components/ui/ui";
+import { LogIn, UserPlus } from "lucide-react";
 import { apiRequest } from "@/lib/api";
+import styles from "./AuthForm.module.css";
+import { GoogleAuthButton } from "./GoogleAuthButton";
 
 type AuthFormProps = {
   mode: "login" | "register";
@@ -54,6 +55,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             password,
           }
         : {
+            username: username.trim(),
             email: loginEmail.trim().toLowerCase(),
             password,
           };
@@ -98,30 +100,28 @@ export function AuthForm({ mode }: AuthFormProps) {
 
       <form className="form" onSubmit={handleSubmit}>
         {isRegister && (
-          <>
-            <label>
-              Your name
-              <input
-                required
-                autoComplete="name"
-                placeholder="Aanya Kapoor"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-
-            <label>
-              Username
-              <input
-                required
-                autoComplete="username"
-                placeholder="aanya123"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-              />
-            </label>
-          </>
+          <label>
+            Your name
+            <input
+              required
+              autoComplete="name"
+              placeholder="Aanya Kapoor"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
         )}
+
+        <label>
+          Username
+          <input
+            required
+            autoComplete="username"
+            placeholder="aanya123"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </label>
 
         <label>
           Email address
@@ -176,31 +176,55 @@ export function AuthForm({ mode }: AuthFormProps) {
           </p>
         )}
 
-        <Action type="submit" disabled={submitting}>
-          {submitting
-            ? "Please wait..."
-            : isRegister
-              ? "Create account"
-              : "Sign in"}
-
-          <ArrowRight size={15} />
-        </Action>
+        <button
+          className={styles.submitButton}
+          type="submit"
+          disabled={submitting}
+          style={{
+            display: "flex",
+            width: "100%",
+            minHeight: "46px",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "9px",
+            padding: "0 20px",
+            color: "#fff",
+            backgroundColor: "#2563eb",
+            border: "1px solid #2563eb",
+            borderRadius: "8px",
+            boxShadow: "0 2px 5px rgb(37 99 235 / 25%)",
+            cursor: submitting ? "wait" : "pointer",
+            font: "inherit",
+            fontSize: "14px",
+            fontWeight: 600,
+          }}
+        >
+          {isRegister ? (
+            <UserPlus size={17} aria-hidden="true" />
+          ) : (
+            <LogIn size={17} aria-hidden="true" />
+          )}
+          <span>
+            {submitting
+              ? "Please wait..."
+              : isRegister
+                ? "Create account"
+                : "Sign in"}
+          </span>
+        </button>
       </form>
 
-      <div className="or-line">
-        <span />
-        or
-        <span />
-      </div>
+      {!isRegister && (
+        <>
+          <div className="or-line">
+            <span />
+            Continue with
+            <span />
+          </div>
 
-      <Action
-        secondary
-        onClick={() =>
-          setError("Google sign-in is not connected yet.")
-        }
-      >
-        Continue with Google <small>(not connected)</small>
-      </Action>
+          <GoogleAuthButton />
+        </>
+      )}
 
       <p className="auth-switch">
         {isRegister
@@ -217,4 +241,3 @@ export function AuthForm({ mode }: AuthFormProps) {
     </section>
   );
 }
-

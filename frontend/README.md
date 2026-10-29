@@ -29,7 +29,7 @@ src/
 
 The root route redirects to `/dashboard`. Authentication pages are available at `/login` and `/register`; workspace screens have dedicated routes such as `/campaigns`, `/templates`, `/templates/create`, `/templates/[id]`, and `/settings`. Route groups organize pages without adding URL segments. The workspace feature composes the existing demo screens, while reusable UI primitives live in `src/components/ui`.
 
-Campaign planning and template management have separate feature folders. Workspace settings and reusable settings controls live in `features/workspace`. Keep API clients in a feature's `services/` folder when real feature-specific API calls are introduced; the current frontend uses local demo state, so it does not need placeholder services. Login, registration, and third-party integrations remain frontend demos and do not authenticate with the backend.
+Campaign planning and template management have separate feature folders. Workspace settings and reusable settings controls live in `features/workspace`. Keep API clients in a feature's `services/` folder when real feature-specific API calls are introduced; the current frontend uses local demo state, so it does not need placeholder services. Login and registration call the backend: registration collects a name, username, email, and password, while login requires the registered username, email, and password. Google sign-in starts the backend OAuth flow.
 
 The current visual system is loaded globally from `src/app/layout.tsx`. Keep shared/global styles there and avoid adding styles to a feature unless they can be safely scoped to that feature.
 

@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 import User from "../models/user.js";
 
-import config from "../config/config.js";
+import config from "../core/config.js";
 
 export const findOrCreateGoogleUser = async (profile) => {
     const googleId = profile.id;
@@ -57,7 +57,7 @@ export const generateAccessToken = (user) => {
         {
             sub: user._id.toString()
         },
-        config.jwtSecret,
+        config.JWT_SECRET,
         {
             expiresIn: "1d",
             issuer: "whatsapp-automation"

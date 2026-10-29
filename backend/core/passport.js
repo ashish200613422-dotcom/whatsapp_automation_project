@@ -6,7 +6,7 @@ import config from "./config.js";
 
 import {
     findOrCreateGoogleUser
-} from "../services/googleAuthService.js";
+} from "../services/googleAuth.js";
 
 passport.use(
     new GoogleStrategy(

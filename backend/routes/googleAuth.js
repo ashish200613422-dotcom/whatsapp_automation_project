@@ -3,7 +3,7 @@ import express from "express";
 import {
     startGoogleAuth,
     handleGoogleCallback
-} from "../controllers/googleAuthController.js";
+} from "../controllers/googleAuth.js";
 
 const router = express.Router();
 

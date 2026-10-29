@@ -6,7 +6,6 @@ import googleAuth from "./routes/googleAuth.js"
 import auth from "./routes/auth.js";
 import config from "./core/config.js";
 
-import authMiddleware from "./middleware/auth.js"
 
 const app = express();
 
@@ -30,7 +29,6 @@ app.use(
     })
 );
 
-app.use(authMiddleware);
 
 // Authentication routes
 
@@ -57,7 +55,9 @@ app.use((err, req, res, next) => {
 
     if (err.code === 11000) {
         return res.status(409).json({
-            message: "Email already registered"
+            message: err.keyPattern?.username
+                ? "Username already taken"
+                : "Email already registered"
         });
     }
 

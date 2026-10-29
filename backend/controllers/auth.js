@@ -21,10 +21,11 @@ const cookieOptions = {
 
 export const register = async (req, res, next) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, username, email, password } = req.body;
 
         const result = await registerUser({
             name,
+            username,
             email,
             password
         });
@@ -47,9 +48,10 @@ export const register = async (req, res, next) => {
 
 export const login = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+        const { username, email, password } = req.body;
 
         const result = await loginUser({
+            username,
             email,
             password
         });

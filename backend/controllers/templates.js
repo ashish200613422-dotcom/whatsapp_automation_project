@@ -2,7 +2,7 @@ import {
     createTemplate,
     listTemplates,
     removeTemplate
-} from "../services/templateService.js";
+} from "../services/templates.js";
 
 export const createTemplateController = async (req, res, next) => {
     try {

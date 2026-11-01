@@ -5,7 +5,10 @@ import googleAuth from "./routes/googleAuth.js"
 
 import auth from "./routes/auth.js";
 import config from "./core/config.js";
-
+import templates from "./routes/templates.js";
+import whatsappAccountRoutes from "./routes/whatsappAccount.js"
+import errorMiddleware from "./middleware/errorMiddleware.js";
+import webhook from "./routes/webhook.js";
 
 const app = express();
 
@@ -74,5 +77,17 @@ app.use((err, req, res, next) => {
                 : err.message
     });
 });
+app.use("/api/templates", templates);
 
+app.use(
+    "/api/whatsapp/webhook",
+    webhook
+);
+
+app.use(
+    "/api/whatsapp",
+    whatsappAccountRoutes
+);
+
+app.use(errorMiddleware);
 export default app;

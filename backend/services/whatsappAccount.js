@@ -174,3 +174,17 @@ export const connectWhatsAppAccount = async ({
 
     return account;
 };
+
+export const getBusinessWhatsAppAccount = async (userId) => {
+
+    const account = await WhatsAppAccount.findOne({
+        userId,
+        status: "CONNECTED"
+    }).select("-accessToken");
+
+    if (!account) {
+        throw new Error("WhatsApp account is not connected");
+    }
+
+    return account;
+};

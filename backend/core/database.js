@@ -12,6 +12,8 @@ export const userDB = connection.useDb("user_database");
 
 export const whatsappDB = connection.useDb("whatsapp_automation");
 
+
+
 connection.on("connected", () => {
     console.log("MongoDB connected successfully");
 });

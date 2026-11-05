@@ -9,6 +9,8 @@ import templates from "./routes/templates.js";
 import whatsappAccountRoutes from "./routes/whatsappAccount.js"
 import errorMiddleware from "./middleware/errorMiddleware.js";
 import webhook from "./routes/webhook.js";
+import conversation from "./routes/conversation.js";
+import message from "./routes/message.js";
 
 const app = express();
 
@@ -88,6 +90,9 @@ app.use(
     "/api/whatsapp",
     whatsappAccountRoutes
 );
+app.use("/api/conversations", conversation);
+
+app.use("/api/messages", message);
 
 app.use(errorMiddleware);
 export default app;

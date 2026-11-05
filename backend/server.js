@@ -11,24 +11,45 @@ import config from "./core/config.js";
 
 const server = http.createServer(app);
 
-// Attach Socket.IO
+
+// Initialize Socket.IO
+
 initializeSocket(server);
 
 
+// Start server
+
 const startServer = async () => {
     try {
+
         await connection.asPromise();
 
         console.log("MongoDB connected successfully");
 
-        app.listen(config.PORT, () => {
-            console.log(`Server running on port ${config.PORT}`);
+
+        server.listen(config.port, () => {
+
+            console.log(
+                `Server running on port ${config.port}`
+            );
+
+            console.log(
+                "Socket.IO server initialized successfully"
+            );
+
         });
 
     } catch (error) {
-        console.error("Server startup failed:", error);
+
+        console.error(
+            "Server startup failed:",
+            error
+        );
+
         process.exit(1);
+
     }
 };
+
 
 startServer();

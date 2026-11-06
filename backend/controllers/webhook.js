@@ -8,6 +8,12 @@ import {
     verifyMetaSignature
 } from "../utils/verifyMetaSignature.js";
 
+import {
+    processIncomingMessage,
+} from "../services/workflowEngine.js";
+
+import WhatsAppAccount from "../models/WhatsAppAccount.js";
+
 
 // =================================
 // GET: Verify Webhook
@@ -20,17 +26,18 @@ export const verifyWebhook = (req, res) => {
     const challenge = req.query["hub.challenge"];
 
     console.log("Webhook verification request received");
-    console.log("Mode:", mode);
-    console.log("Token received:", token ? "Present" : "Missing");
-    console.log("Token configured:", config.webhookVerifyToken ? "Present" : "Missing");
-    console.log("Token matches:", token === config.webhookVerifyToken);
-    console.log("Challenge:", challenge);
 
-    if (mode === "subscribe" && token === config.webhookVerifyToken) {
+    if (
+        mode === "subscribe" &&
+        token === config.webhookVerifyToken
+    ) {
+
         console.log("Webhook verified successfully");
 
         return res.status(200).send(challenge);
     }
+
+    console.log("Webhook verification failed");
 
     return res.sendStatus(403);
 };
@@ -44,7 +51,7 @@ export const receiveWebhook = async (req, res) => {
 
     try {
 
-        // Verify Meta signature
+        // 1. Verify Meta signature
 
         const isValid = verifyMetaSignature(req);
 
@@ -56,10 +63,12 @@ export const receiveWebhook = async (req, res) => {
         }
 
 
+        // 2. Get webhook body
+
         const body = req.body;
 
 
-        // Check whether event is from WhatsApp
+        // 3. Check WhatsApp event
 
         if (body.object !== "whatsapp_business_account") {
 
@@ -67,21 +76,130 @@ export const receiveWebhook = async (req, res) => {
         }
 
 
-        // Process webhook events
+        // 4. Process existing webhook functionality
 
         await processWebhookEvent(body);
 
 
-        // Acknowledge Meta
+        // 5. Acknowledge Meta
 
-        return res.sendStatus(200);
+        res.sendStatus(200);
 
+
+        // 6. Process incoming messages for automation
+
+        for (const entry of body.entry || []) {
+
+            for (const change of entry.changes || []) {
+
+                if (change.field !== "messages") {
+                    continue;
+                }
+
+                const value = change.value;
+
+                const phoneNumberId =
+                    value.metadata?.phone_number_id;
+
+                if (!phoneNumberId) {
+                    continue;
+                }
+
+
+                // Find connected WhatsApp business account
+
+                const account = await WhatsAppAccount.findOne({
+                    phoneNumberId,
+                });
+
+
+                if (!account) {
+
+                    console.log(
+                        "WhatsApp account not found:",
+                        phoneNumberId
+                    );
+
+                    continue;
+                }
+
+
+                // Process incoming customer messages
+
+                for (const message of value.messages || []) {
+
+                    // Currently supporting text messages
+
+                    if (message.type !== "text") {
+                        continue;
+                    }
+
+                    const customerNumber = message.from;
+
+                    const messageId = message.id;
+
+                    const messageText =
+                        message.text?.body?.trim();
+
+
+                    if (
+                        !customerNumber ||
+                        !messageId ||
+                        !messageText
+                    ) {
+                        continue;
+                    }
+
+
+                    console.log(
+                        "Incoming customer message:",
+                        messageText
+                    );
+
+
+                    // Send message to workflow engine
+
+                    try {
+
+                        await processIncomingMessage({
+
+                            userId: account.userId,
+
+                            phoneNumberId,
+
+                            customerNumber,
+
+                            messageId,
+
+                            messageText,
+
+                        });
+
+                    } catch (workflowError) {
+
+                        console.error(
+                            "Workflow processing failed:",
+                            workflowError.message
+                        );
+
+                    }
+
+                }
+
+            }
+
+        }
 
     } catch (error) {
 
-        console.error("Webhook error:", error);
+        console.error(
+            "Webhook error:",
+            error
+        );
 
-        return res.sendStatus(500);
+        if (!res.headersSent) {
+            return res.sendStatus(500);
+        }
 
     }
 

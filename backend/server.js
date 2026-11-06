@@ -8,6 +8,10 @@ import { initializeSocket } from "./core/socket.js";
 
 import config from "./core/config.js";
 
+import {
+  startWorkflowWorker,
+} from "./workers/workflowWorker.js";
+
 
 const server = http.createServer(app);
 
@@ -26,6 +30,7 @@ const startServer = async () => {
 
         console.log("MongoDB connected successfully");
 
+        startWorkflowWorker();
 
         server.listen(config.port, () => {
 

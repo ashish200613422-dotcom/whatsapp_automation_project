@@ -1,13 +1,21 @@
 "use client";
-
+import Automation from "../../automation/components/Automation";
+import {
+  Activity,ArrowRight,
+  BarChart3,
+  Bell,
+  Bot,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  FileText,LayoutDashboard, List,LogOut, Menu, MessageCircle,MessageSquareText,MoreHorizontal,Plus,Settings,ShieldCheck,Users,X,Zap,Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Activity, ArrowRight, BarChart3, Bell, Bot, CalendarDays, CheckCircle2,
-  ChevronDown, ChevronRight, CircleHelp, Clock3, FileText, LayoutDashboard,
-  List, LogOut, Menu, MessageCircle, MessageSquareText, MoreHorizontal, Plus,
-  Settings, ShieldCheck, Users, X, Zap, type LucideIcon,
-} from "lucide-react";
 import { Ads } from "../../ads/components/Ads";
 import { Agent } from "../../ai-agent/components/Agent";
 import { Contacts as ContactsView } from "../../contacts/components/Contacts";
@@ -24,7 +32,7 @@ import type { Person } from "../../contacts/types";
 import type { WorkspacePage } from "../types";
 import { workspaceRoutes } from "../routes";
 
-const nav: { label: WorkspacePage; icon: LucideIcon }[] = [
+const nav: { label: WorkspacePage; icon: LucideIcon }[] = [{ label: "Automation", icon: Workflow },
   { label: "Dashboard", icon: LayoutDashboard }, { label: "Live chat", icon: MessageCircle },
   { label: "History", icon: Clock3 }, { label: "AI Agent", icon: Bot },
   { label: "Contacts", icon: Users }, { label: "Campaigns", icon: Zap },
@@ -123,6 +131,7 @@ export default function Workspace({ page }: { page: WorkspacePage }) {
   <LiveChatView notify={notify} />
 )}
         {page === "History" && <HistoryView search={search} setSearch={setSearch} people={people} notify={notify} />}
+        {page === "Automation" && <Automation />}
         {page === "AI Agent" && <Agent tab={agentTab} setTab={setAgentTab} notify={notify} />}
         {page === "Contacts" && <><div className="plan-campaign-entry"><span><b>Import contacts from CSV</b><small>Review a sample import preview. No file is read or contacts are imported.</small></span><Button secondary icon={FileText} onClick={() => setCsvPreviewOpen(true)}>Preview sample import</Button></div><ContactsView people={people} search={search} setSearch={setSearch} onAdd={() => setModal("contact")} notify={notify} /></>}
         {page === "Campaigns" && <CampaignWorkspace campaigns={campaigns} onCreate={openCampaign} onNavigate={navTo} notify={notify} section={campaignSection} setSection={setCampaignSection} onPlans={() => navTo("Plans & pricing")} templateRemaining={templateRemaining} setTemplateRemaining={setTemplateRemaining} />}

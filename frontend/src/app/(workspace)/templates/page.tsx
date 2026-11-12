@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, ContactRound, FileText, Plus, RefreshCw, Search, Tag, Trash2, X } from "lucide-react";
+import { getTemplates, createTemplate, deleteTemplate } from "@/lib/templateApi";
+import type { Template } from "@/types/template";
+import { createContactAttribute, createContactTag, fetchContactDefinitions } from "@/features/contacts/services/contactApi";
+import type { ContactAttributeDefinition, ContactTagDefinition } from "@/features/contacts/types";
 
-import {
-  getTemplates,
-  createTemplate,
-  deleteTemplate,
-} from "@/lib/templateApi";
-
-import { Template } from "@/types/template";
+type Section = "templates" | "tags" | "attributes";
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -16,395 +15,180 @@ export default function TemplatesPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
   const [search, setSearch] = useState("");
+  const [section, setSection] = useState<Section>("templates");
   const [showModal, setShowModal] = useState(false);
-
-  const [form, setForm] = useState({
-    name: "",
-    language: "en_US",
-    category: "MARKETING",
-    body: "",
-  });
+  const [tags, setTags] = useState<ContactTagDefinition[]>([]);
+  const [attributes, setAttributes] = useState<ContactAttributeDefinition[]>([]);
+  const [tagName, setTagName] = useState("");
+  const [attributeLabel, setAttributeLabel] = useState("");
+  const [attributeType, setAttributeType] = useState<ContactAttributeDefinition["type"]>("text");
+  const [savingField, setSavingField] = useState(false);
+  const [form, setForm] = useState({ name: "", language: "en_US", category: "MARKETING", body: "" });
 
   async function loadTemplates() {
     try {
       setLoading(true);
       setError("");
-
       const data = await getTemplates();
-
       setTemplates(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      setError(err.message || "Unable to fetch templates");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to fetch templates");
     } finally {
       setLoading(false);
     }
   }
 
+  async function loadContactFields() {
+    try {
+      const data = await fetchContactDefinitions();
+      setTags(data.tags);
+      setAttributes(data.attributes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to fetch contact fields");
+    }
+  }
+
   useEffect(() => {
-    loadTemplates();
+    void loadTemplates();
+    void loadContactFields();
   }, []);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setCreating(true);
     setError("");
     setSuccess("");
-
     try {
-      const payload = {
+      await createTemplate({
         name: form.name.toLowerCase().trim(),
         language: form.language,
         category: form.category,
-        components: [
-          {
-            type: "BODY",
-            text: form.body,
-          },
-        ],
-      };
-
-      await createTemplate(payload);
-
-      setSuccess("Template submitted successfully to the backend.");
-
-      setForm({
-        name: "",
-        language: "en_US",
-        category: "MARKETING",
-        body: "",
+        components: [{ type: "BODY", text: form.body }],
       });
-
+      setSuccess("Template submitted successfully.");
+      setForm({ name: "", language: "en_US", category: "MARKETING", body: "" });
       setShowModal(false);
-
       await loadTemplates();
-    } catch (err: any) {
-      setError(err.message || "Template creation failed");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Template creation failed");
     } finally {
       setCreating(false);
     }
   }
 
   async function handleDelete(id: string) {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this template?"
-    );
-
-    if (!confirmed) return;
-
+    if (!window.confirm("Delete this WhatsApp template?")) return;
     try {
       setError("");
-      setSuccess("");
-
       await deleteTemplate(id);
-
-      setSuccess("Template deleted successfully.");
-
+      setSuccess("Template deleted.");
       await loadTemplates();
-    } catch (err: any) {
-      setError(err.message || "Unable to delete template");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete template");
     }
   }
 
-  const filteredTemplates = templates.filter((template) =>
-    template.name.toLowerCase().includes(search.toLowerCase())
-  );
+  async function handleAddTag(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingField(true);
+    setError("");
+    try {
+      await createContactTag(tagName.trim());
+      setTagName("");
+      setSuccess("Tag added. It is available in the contact form.");
+      await loadContactFields();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to add tag");
+    } finally {
+      setSavingField(false);
+    }
+  }
+
+  async function handleAddAttribute(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingField(true);
+    setError("");
+    try {
+      await createContactAttribute({ label: attributeLabel.trim(), type: attributeType });
+      setAttributeLabel("");
+      setSuccess("Attribute added. It is available in the contact form.");
+      await loadContactFields();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to add attribute");
+    } finally {
+      setSavingField(false);
+    }
+  }
+
+  const filteredTemplates = templates.filter((template) => template.name.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div className="min-h-screen bg-[#080d19] p-6 text-white md:p-10">
+    <div className="templates-route">
+      <header className="templates-page-heading">
+        <div><span className="eyebrow">WORKSPACE</span><h1>Templates</h1><p>Manage WhatsApp message templates and the fields used to organize contacts.</p></div>
+        {section === "templates" && <button className="button button-primary template-action-button" onClick={() => setShowModal(true)}><Plus size={15} />Create template</button>}
+      </header>
 
-      {/* Header */}
+      {error && <div className="templates-alert error-alert" role="alert">{error}</div>}
+      {success && <div className="templates-alert success-alert" role="status"><Check size={15} />{success}<button aria-label="Dismiss" onClick={() => setSuccess("")}><X size={14} /></button></div>}
 
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+      <div className="templates-layout">
+        <aside className="templates-settings-sidebar">
+          <span className="templates-sidebar-label">TEMPLATE LIBRARY</span>
+          <button className={`templates-side-link ${section === "templates" ? "active" : ""}`} onClick={() => setSection("templates")}><FileText size={16} />WhatsApp templates</button>
+          <span className="templates-sidebar-label contact-fields-label">CONTACT FIELDS</span>
+          <button className={`templates-side-link ${section === "tags" ? "active" : ""}`} onClick={() => setSection("tags")}><Tag size={16} />Tags<span className="templates-side-count">{tags.length}</span></button>
+          <button className={`templates-side-link ${section === "attributes" ? "active" : ""}`} onClick={() => setSection("attributes")}><ContactRound size={16} />Attributes<span className="templates-side-count">{attributes.length}</span></button>
+          <div className="templates-sidebar-note">Tags and attributes you create here are available when adding a contact.</div>
+        </aside>
 
-        <div>
-          <h1 className="text-3xl font-bold">
-            WhatsApp Templates
-          </h1>
-
-          <p className="mt-2 text-sm text-gray-400">
-            Create, manage and monitor your WhatsApp message templates.
-          </p>
-        </div>
-
-        <button
-          onClick={() => setShowModal(true)}
-          className="rounded-xl bg-blue-600 px-5 py-3 font-semibold hover:bg-blue-700"
-        >
-          + Create Template
-        </button>
-
-      </div>
-
-      {/* Notifications */}
-
-      {error && (
-        <div className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-400">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="mb-5 rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-green-400">
-          {success}
-        </div>
-      )}
-
-      {/* Statistics */}
-
-      <div className="mb-8 grid gap-5 sm:grid-cols-3">
-
-        <StatCard
-          title="Total Templates"
-          value={templates.length}
-        />
-
-        <StatCard
-          title="Approved"
-          value={templates.filter(
-            (t) => t.status === "APPROVED"
-          ).length}
-        />
-
-        <StatCard
-          title="Pending"
-          value={templates.filter(
-            (t) =>
-              t.status === "PENDING" ||
-              t.status === "SUBMITTED"
-          ).length}
-        />
-
-      </div>
-
-      {/* Search */}
-
-      <div className="mb-6 flex flex-wrap gap-3">
-
-        <input
-          type="text"
-          placeholder="Search templates..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full max-w-md rounded-xl border border-gray-700 bg-[#111827] px-4 py-3 outline-none focus:border-blue-500"
-        />
-
-        <button
-          onClick={loadTemplates}
-          className="rounded-xl border border-gray-700 px-5 py-3 hover:bg-gray-800"
-        >
-          Refresh
-        </button>
-
-      </div>
-
-      {/* Template List */}
-
-      {loading ? (
-        <div className="py-16 text-center text-gray-400">
-          Loading templates...
-        </div>
-      ) : filteredTemplates.length === 0 ? (
-        <div className="rounded-2xl border border-gray-800 bg-[#111827] py-16 text-center">
-
-          <h2 className="text-xl font-semibold">
-            No templates found
-          </h2>
-
-          <p className="mt-2 text-gray-400">
-            Create your first WhatsApp template.
-          </p>
-
-        </div>
-      ) : (
-
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-
-          {filteredTemplates.map((template) => (
-
-            <div
-              key={template._id}
-              className="rounded-2xl border border-gray-800 bg-[#111827] p-5"
-            >
-
-              <div className="mb-4 flex items-center justify-between">
-
-                <h3 className="font-semibold">
-                  {template.name}
-                </h3>
-
-                <span className={`rounded-full px-3 py-1 text-xs ${
-                  template.status === "APPROVED"
-                    ? "bg-green-500/10 text-green-400"
-                    : template.status === "REJECTED"
-                    ? "bg-red-500/10 text-red-400"
-                    : "bg-yellow-500/10 text-yellow-400"
-                }`}>
-                  {template.status}
-                </span>
-
-              </div>
-
-              <p className="mb-3 text-sm text-gray-400">
-                Category: {template.category}
-              </p>
-
-              <p className="mb-3 text-sm text-gray-400">
-                Language: {template.language}
-              </p>
-
-              <div className="mb-5 rounded-lg bg-[#080d19] p-4 text-sm text-gray-300">
-
-                {template.components?.find(
-                  (component) => component.type === "BODY"
-                )?.text || "No body content"}
-
-              </div>
-
-              <button
-                onClick={() => handleDelete(template._id)}
-                className="rounded-lg border border-red-500/30 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
-              >
-                Delete Template
-              </button>
-
+        <main className="templates-main-panel">
+          {section === "templates" && <>
+            <div className="templates-section-heading"><div><h2>WhatsApp templates</h2><p>Create and manage message templates for your business.</p></div><button className="button button-secondary template-refresh-button" onClick={() => void loadTemplates()} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
+            <div className="templates-stats-grid">
+              <StatCard title="Total templates" value={templates.length} />
+              <StatCard title="Approved" value={templates.filter((template) => template.status === "APPROVED").length} />
+              <StatCard title="Pending review" value={templates.filter((template) => template.status === "PENDING" || template.status === "SUBMITTED").length} />
             </div>
+            <label className="templates-search"><Search size={16} /><input placeholder="Search templates" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+            {loading ? <div className="templates-empty">Loading templates…</div> : filteredTemplates.length === 0 ? <div className="templates-empty"><FileText size={24} /><b>No templates found</b><span>Try another search or create a template.</span></div> : <div className="templates-card-grid">
+              {filteredTemplates.map((template) => <article className="whatsapp-template-card" key={template._id}>
+                <header><h3>{template.name}</h3><span className={`template-status ${template.status === "APPROVED" ? "approved" : template.status === "REJECTED" ? "rejected" : "pending"}`}>{template.status}</span></header>
+                <div className="template-meta"><span>{template.category}</span><i />{template.language}</div>
+                <p className="template-body-preview">{template.components?.find((component) => component.type === "BODY")?.text || "No body content"}</p>
+                <footer><button className="template-delete-button" onClick={() => void handleDelete(template._id)}><Trash2 size={14} />Delete</button></footer>
+              </article>)}
+            </div>}
+          </>}
 
-          ))}
+          {section === "tags" && <>
+            <div className="templates-section-heading"><div><h2>Contact tags</h2><p>Create reusable labels to organize and filter your contacts.</p></div><span className="template-section-count">{tags.length} {tags.length === 1 ? "tag" : "tags"}</span></div>
+            <form className="contact-field-create-form" onSubmit={handleAddTag}><label htmlFor="template-tag-name">New tag</label><div className="contact-field-create-row"><input id="template-tag-name" required maxLength={50} value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="For example, VIP or New Lead" /><button className="button button-primary template-action-button" type="submit" disabled={savingField}><Plus size={14} />Add tag</button></div></form>
+            <div className="contact-field-results-heading">Your tags <span>{tags.length}</span></div>
+            {tags.length ? <div className="contact-tags-grid">{tags.map((tag) => <div className="contact-tag-item" key={tag._id}><span className="contact-tag-dot" />{tag.name}</div>)}</div> : <div className="templates-empty compact-empty"><Tag size={21} /><b>No tags yet</b><span>Add a tag above. It will appear as a choice in Add Contact.</span></div>}
+          </>}
 
-        </div>
+          {section === "attributes" && <>
+            <div className="templates-section-heading"><div><h2>Contact attributes</h2><p>Define customer details that are specific to your business.</p></div><span className="template-section-count">{attributes.length} {attributes.length === 1 ? "attribute" : "attributes"}</span></div>
+            <form className="contact-field-create-form" onSubmit={handleAddAttribute}><label htmlFor="template-attribute-name">New attribute</label><div className="contact-field-create-row attribute-create-row"><input id="template-attribute-name" required maxLength={80} value={attributeLabel} onChange={(event) => setAttributeLabel(event.target.value)} placeholder="For example, Order value" /><select aria-label="Attribute type" value={attributeType} onChange={(event) => setAttributeType(event.target.value as ContactAttributeDefinition["type"])}><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option><option value="boolean">Yes / No</option></select><button className="button button-primary template-action-button" type="submit" disabled={savingField}><Plus size={14} />Add attribute</button></div><small>Choose a type to get the right input when entering contact details.</small></form>
+            <div className="contact-field-results-heading">Your attributes <span>{attributes.length}</span></div>
+            {attributes.length ? <div className="contact-attributes-table"><div className="contact-attributes-table-head"><span>ATTRIBUTE</span><span>TYPE</span></div>{attributes.map((attribute) => <div className="contact-attributes-table-row" key={attribute._id}><span><ContactRound size={15} />{attribute.label}</span><span className="attribute-type-pill">{attribute.type === "boolean" ? "Yes / No" : attribute.type}</span></div>)}</div> : <div className="templates-empty compact-empty"><ContactRound size={21} /><b>No attributes yet</b><span>Add a custom field above. It will appear in the Add Contact form.</span></div>}
+          </>}
+        </main>
+      </div>
 
-      )}
-
-      {/* Create Template Modal */}
-
-      {showModal && (
-
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-
-          <form
-            onSubmit={handleCreate}
-            className="w-full max-w-lg rounded-2xl border border-gray-700 bg-[#111827] p-6"
-          >
-
-            <h2 className="mb-6 text-2xl font-bold">
-              Create WhatsApp Template
-            </h2>
-
-            <label className="mb-2 block text-sm text-gray-300">
-              Template Name
-            </label>
-
-            <input
-              required
-              minLength={1}
-              maxLength={512}
-              value={form.name}
-              onChange={(e) =>
-                setForm({ ...form, name: e.target.value })
-              }
-              placeholder="welcome_message"
-              className="mb-5 w-full rounded-lg border border-gray-700 bg-[#080d19] p-3 outline-none"
-            />
-
-            <label className="mb-2 block text-sm text-gray-300">
-              Category
-            </label>
-
-            <select
-              value={form.category}
-              onChange={(e) =>
-                setForm({ ...form, category: e.target.value })
-              }
-              className="mb-5 w-full rounded-lg border border-gray-700 bg-[#080d19] p-3"
-            >
-              <option value="MARKETING">Marketing</option>
-              <option value="UTILITY">Utility</option>
-              <option value="AUTHENTICATION">Authentication</option>
-            </select>
-
-            <label className="mb-2 block text-sm text-gray-300">
-              Language
-            </label>
-
-            <select
-              value={form.language}
-              onChange={(e) =>
-                setForm({ ...form, language: e.target.value })
-              }
-              className="mb-5 w-full rounded-lg border border-gray-700 bg-[#080d19] p-3"
-            >
-              <option value="en_US">English (US)</option>
-              <option value="en_GB">English (UK)</option>
-              <option value="hi">Hindi</option>
-            </select>
-
-            <label className="mb-2 block text-sm text-gray-300">
-              Message Body
-            </label>
-
-            <textarea
-              required
-              maxLength={1024}
-              rows={5}
-              value={form.body}
-              onChange={(e) =>
-                setForm({ ...form, body: e.target.value })
-              }
-              placeholder="Hello! Welcome to our business."
-              className="mb-6 w-full rounded-lg border border-gray-700 bg-[#080d19] p-3 outline-none"
-            />
-
-            <div className="flex gap-3">
-
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="flex-1 rounded-lg border border-gray-700 py-3"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                disabled={creating}
-                className="flex-1 rounded-lg bg-blue-600 py-3 font-semibold disabled:opacity-50"
-              >
-                {creating ? "Submitting..." : "Submit to Meta"}
-              </button>
-
-            </div>
-
-          </form>
-
-        </div>
-
-      )}
-
+      {showModal && <div className="templates-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowModal(false); }}><form onSubmit={handleCreate} className="templates-create-modal">
+        <header><div><h2>Create WhatsApp template</h2><p>Submit a message template for your business.</p></div><button type="button" className="templates-modal-close" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button></header>
+        <label>Template name<input required maxLength={512} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="welcome_message" /></label>
+        <div className="templates-modal-fields"><label>Category<select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}><option value="MARKETING">Marketing</option><option value="UTILITY">Utility</option><option value="AUTHENTICATION">Authentication</option></select></label><label>Language<select value={form.language} onChange={(event) => setForm({ ...form, language: event.target.value })}><option value="en_US">English (US)</option><option value="en_GB">English (UK)</option><option value="hi">Hindi</option></select></label></div>
+        <label>Message body<textarea required maxLength={1024} rows={5} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} placeholder="Hello! Welcome to our business." /></label>
+        <footer><button type="button" className="button button-secondary" onClick={() => setShowModal(false)}>Cancel</button><button type="submit" className="button button-primary" disabled={creating}>{creating ? "Submitting…" : "Submit template"}</button></footer>
+      </form></div>}
     </div>
   );
 }
 
-function StatCard({
-  title,
-  value,
-}: {
-  title: string;
-  value: number;
-}) {
-  return (
-    <div className="rounded-2xl border border-gray-800 bg-[#111827] p-6">
-
-      <p className="text-sm text-gray-400">
-        {title}
-      </p>
-
-      <h2 className="mt-3 text-3xl font-bold">
-        {value}
-      </h2>
-
-    </div>
-  );
+function StatCard({ title, value }: { title: string; value: number }) {
+  return <article className="templates-stat-card"><span>{title}</span><b>{value}</b></article>;
 }

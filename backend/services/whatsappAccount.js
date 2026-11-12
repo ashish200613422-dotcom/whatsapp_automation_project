@@ -188,3 +188,22 @@ export const getBusinessWhatsAppAccount = async (userId) => {
 
     return account;
 };
+// 6. Get WhatsApp access token for a business user
+
+export const getWhatsAppAccessToken = async (userId) => {
+
+    const account = await WhatsAppAccount.findOne({
+        userId,
+        status: "CONNECTED"
+    }).select("+accessToken");
+
+    if (!account) {
+        throw new Error("WhatsApp account is not connected");
+    }
+
+    if (!account.accessToken) {
+        throw new Error("WhatsApp access token not found");
+    }
+
+    return account.accessToken;
+};

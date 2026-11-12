@@ -1,0 +1,158 @@
+import type {
+  Campaign,
+  CampaignAnalytics,
+  CreateCampaignPayload,
+} from "../types";
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
+
+const CAMPAIGN_URL = `${API_URL}/api/campaigns`;
+
+interface ApiResponse<T> {
+  success?: boolean;
+  message?: string;
+  campaign?: T;
+  campaigns?: T[];
+  analytics?: T;
+}
+
+async function request<T>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`${CAMPAIGN_URL}${endpoint}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || `Request failed with status ${response.status}`,
+    );
+  }
+
+  return data as T;
+}
+
+// GET ALL CAMPAIGNS
+export async function getCampaigns(): Promise<Campaign[]> {
+  const data = await request<ApiResponse<Campaign[]>>("");
+
+  // Handle both normal arrays and accidentally nested arrays.
+  const campaigns = data.campaigns ?? [];
+
+  return campaigns.flat() as Campaign[];
+}
+
+// GET SINGLE CAMPAIGN
+export async function getCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}`);
+
+  if (!data.campaign) {
+    throw new Error("Campaign not found.");
+  }
+
+  return data.campaign;
+}
+
+// CREATE CAMPAIGN
+export async function createCampaign(
+  payload: CreateCampaignPayload,
+): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>("", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  if (!data.campaign) {
+    throw new Error(data.message || "Campaign creation failed.");
+  }
+
+  return data.campaign;
+}
+
+// UPDATE CAMPAIGN
+export async function updateCampaign(
+  id: string,
+  payload: Partial<CreateCampaignPayload>,
+): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+  if (!data.campaign) {
+    throw new Error(data.message || "Campaign update failed.");
+  }
+
+  return data.campaign;
+}
+
+// DELETE CAMPAIGN
+export async function deleteCampaign(id: string): Promise<void> {
+  await request<ApiResponse<null>>(`/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// START CAMPAIGN
+export async function startCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}/start`, {
+    method: "POST",
+  });
+
+  if (!data.campaign) {
+    throw new Error(data.message || "Unable to start campaign.");
+  }
+
+  return data.campaign;
+}
+
+// PAUSE CAMPAIGN
+export async function pauseCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}/pause`, {
+    method: "POST",
+  });
+
+  if (!data.campaign) {
+    throw new Error(data.message || "Unable to pause campaign.");
+  }
+
+  return data.campaign;
+}
+
+// RESUME CAMPAIGN
+export async function resumeCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}/resume`, {
+    method: "POST",
+  });
+
+  if (!data.campaign) {
+    throw new Error(data.message || "Unable to resume campaign.");
+  }
+
+  return data.campaign;
+}
+
+// CAMPAIGN ANALYTICS
+export async function getCampaignAnalytics(
+  id: string,
+): Promise<CampaignAnalytics> {
+  const data = await request<ApiResponse<CampaignAnalytics>>(
+    `/${id}/analytics`,
+  );
+
+  if (!data.analytics) {
+    throw new Error("Unable to load campaign analytics.");
+  }
+
+  return data.analytics;
+}

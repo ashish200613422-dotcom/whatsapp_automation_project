@@ -12,7 +12,7 @@ import {
     processIncomingMessage,
 } from "../services/workflowEngine.js";
 
-import WhatsAppAccount from "../models/WhatsAppAccount.js";
+import WhatsAppAccount from "../models/whatsappAccount.js";
 
 
 // =================================

@@ -10,7 +10,7 @@ import config from "./core/config.js";
 
 import {
   startWorkflowWorker,
-} from "./workers/workflowWorker.js";
+} from "./workers/workflow.js";
 
 
 const server = http.createServer(app);

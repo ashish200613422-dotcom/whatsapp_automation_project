@@ -46,9 +46,8 @@ const whatsappAccountSchema = new mongoose.Schema({
     timestamps: true
 });
 
-const WhatsAppAccount = whatsappDB.model(
-    "WhatsAppAccount",
-    whatsappAccountSchema
-);
+const WhatsAppAccount =
+  whatsappDB.models.WhatsAppAccount ||
+  whatsappDB.model("WhatsAppAccount", whatsappAccountSchema);
 
 export default WhatsAppAccount;

@@ -1,4 +1,4 @@
-import WorkflowRun from "../models/WorkflowRun.js";
+import WorkflowRun from "../models/workflowRun.js";
 
 import {
   executeWorkflowRun,

@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { whatsappDB } from "../core/database";
+import { whatsappDB } from "../core/database.js";
 const recipientSchema = new mongoose.Schema(
     {
         phone: {

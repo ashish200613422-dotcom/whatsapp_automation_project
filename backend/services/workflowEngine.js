@@ -1,6 +1,6 @@
-import Workflow from "../models/Workflow.js";
+import Workflow from "../models/workflow.js";
 
-import WorkflowRun from "../models/WorkflowRun.js";
+import WorkflowRun from "../models/workflowRun.js";
 
 import {
   sendWorkflowMessage,
@@ -9,7 +9,7 @@ import {
 // Replace this adapter with your existing
 // WhatsApp account model and actual field names.
 
-import WhatsAppAccount from "../models/WhatsAppAccount.js";
+import WhatsAppAccount from "../models/whatsappAccount.js";
 
 
 const checkTrigger = (workflow, message) => {

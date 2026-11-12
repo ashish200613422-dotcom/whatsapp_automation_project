@@ -1,4 +1,5 @@
 import Campaign from "../models/Campaign.js";
+import Contact from "../models/contacts.js";
 
 import {
     sendCampaignMessage
@@ -29,6 +30,9 @@ export const createCampaignService = async (
             "All recipients must have WhatsApp opt-in"
         );
     }
+
+    const blocked = await Contact.exists({ userId, phone: { $in: recipients.map((r) => String(r.phone)) }, $or: [{ optedIn: false }, { optedOut: true }, { suppressed: true }] });
+    if (blocked) throw new Error("A recipient is opted out or suppressed and cannot be added to a campaign");
 
     const campaign = await Campaign.create({
 
@@ -168,6 +172,9 @@ export const updateCampaignService = async (
         );
     }
 
+    const blocked = await Contact.exists({ userId, phone: { $in: campaign.recipients.map((r) => String(r.phone)) }, $or: [{ optedIn: false }, { optedOut: true }, { suppressed: true }] });
+    if (blocked) throw new Error("A recipient is opted out or suppressed and cannot be added to a campaign");
+
     campaign.stats = calculateCampaignStats(
         campaign.recipients
     );
@@ -278,6 +285,13 @@ export const executeCampaignService = async (
 
                 continue;
 
+            }
+
+            const currentlyBlocked = await Contact.exists({ userId: campaign.userId, phone: String(recipient.phone), $or: [{ optedIn: false }, { optedOut: true }, { suppressed: true }] });
+            if (currentlyBlocked) {
+                recipient.status = "failed";
+                recipient.error = "Contact is opted out or suppressed";
+                continue;
             }
 
             const result = await sendCampaignMessage({

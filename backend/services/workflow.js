@@ -1,4 +1,4 @@
-import Workflow from "../models/Workflow.js";
+import Workflow from "../models/workflow.js";
 
 export const createWorkflow = async (userId, data) => {
   const workflow = await Workflow.create({

@@ -13,6 +13,8 @@ import conversation from "./routes/conversation.js";
 import message from "./routes/message.js";
 import workflow from "./routes/workflow.js";
 import campaign from "./routes/campaign.js";
+import contacts from "./routes/contacts.js";
+
 
 const app = express();
 
@@ -97,5 +99,6 @@ app.use("/api/conversations", conversation);
 app.use("/api/messages", message);
 app.use("/api/workflows", workflow);
 app.use("/api/campaigns", campaign);
+app.use("/api/contacts", contacts);
 app.use(errorMiddleware);
 export default app;

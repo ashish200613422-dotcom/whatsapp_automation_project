@@ -1,6 +1,14 @@
 import {
-    connectWhatsAppAccount
+    connectWhatsAppAccount,
+    listBusinessWhatsAppAccounts
 } from "../services/whatsappAccount.js";
+
+export const listWhatsAppAccounts = async (req, res, next) => {
+    try {
+        const accounts = await listBusinessWhatsAppAccounts(req.user.id);
+        return res.status(200).json({ success: true, accounts });
+    } catch (error) { next(error); }
+};
 
 
 export const onboardWhatsAppAccount = async (req, res, next) => {
@@ -59,7 +67,9 @@ export const onboardWhatsAppAccount = async (req, res, next) => {
     }
 
     catch (error) {
-
+        if (error.statusCode === 502) {
+            return res.status(502).json({ success: false, message: error.message });
+        }
         next(error);
 
     }

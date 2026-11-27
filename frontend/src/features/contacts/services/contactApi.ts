@@ -55,8 +55,14 @@ export function toPerson(contact: ApiContact): Person {
     consent: contact.optedIn,
     tone: toneFor(contact.phone),
     tags: contact.tags || [],
+    attributes: contact.attributes || {},
     optedOut: contact.optedOut,
     suppressed: contact.suppressed,
+    suppressionLists: contact.suppressionLists || [],
+    source: contact.source,
+    optedInAt: contact.optedInAt,
+    optInSource: contact.optInSource,
+    consentHistory: contact.consentHistory || [],
   };
 }
 
@@ -69,6 +75,11 @@ export async function fetchContacts(params: {
   limit?: number;
   search?: string;
   optedIn?: boolean;
+  tag?: string;
+  source?: string;
+  segmentId?: string;
+  attributeKey?: string;
+  attributeValue?: string;
 }): Promise<{ contacts: Person[]; pagination: ContactPagination }> {
   const query = new URLSearchParams({
     page: String(params.page),
@@ -81,6 +92,13 @@ export async function fetchContacts(params: {
 
   if (params.optedIn !== undefined) {
     query.set("optedIn", String(params.optedIn));
+  }
+  if (params.tag) query.set("tag", params.tag);
+  if (params.source) query.set("source", params.source);
+  if (params.segmentId) query.set("segmentId", params.segmentId);
+  if (params.attributeKey && params.attributeValue !== undefined) {
+    query.set("attributeKey", params.attributeKey);
+    query.set("attributeValue", params.attributeValue);
   }
 
   const data = await apiRequest(`/api/contacts?${query.toString()}`);
@@ -107,6 +125,9 @@ export async function createContact(
 }
 
 export async function updateContact(id: string, patch: {
+  name?: string;
+  email?: string;
+  segment?: string;
   tags?: string[];
   attributes?: Record<string, unknown>;
 }): Promise<ApiContact> {
@@ -115,6 +136,10 @@ export async function updateContact(id: string, patch: {
     body: JSON.stringify(patch),
   });
   return data.contact as ApiContact;
+}
+
+export async function deleteContact(id: string): Promise<void> {
+  await apiRequest(`/api/contacts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export async function updateContactConsent(id: string, input: {
@@ -140,6 +165,14 @@ export async function setContactSuppression(id: string, input: {
     body: JSON.stringify(input),
   });
   return data.contact as ApiContact;
+}
+
+export async function addContactNote(id: string, body: string): Promise<{ body: string; createdAt: string; createdBy?: string }[]> {
+  const data = await apiRequest(`/api/contacts/${encodeURIComponent(id)}/notes`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+  return data.notes;
 }
 
 export async function createContactAttribute(input: {
@@ -177,14 +210,34 @@ export async function fetchContactDefinitions(): Promise<{
 }
 
 export async function saveContactSegment(input: {
+  id?: string;
   name: string;
+  type?: "static" | "dynamic";
+  logic?: "and" | "or";
   conditions: { field: string; operator: string; value?: unknown }[];
-}): Promise<unknown> {
+  contactIds?: string[];
+}): Promise<ContactSegment> {
   const data = await apiRequest("/api/contacts/segments", {
     method: "POST",
     body: JSON.stringify(input),
   });
-  return data.segment;
+  return { ...data.segment, count: data.count } as ContactSegment;
+}
+
+export type ContactSegment = { _id: string; name: string; type: "static" | "dynamic"; logic: "and" | "or"; conditions: { field: string; operator: string; value?: unknown }[]; contactIds?: string[]; count: number };
+
+export async function fetchContactSegments(): Promise<ContactSegment[]> {
+  const data = await apiRequest("/api/contacts/segments");
+  return (data.segments ?? []) as ContactSegment[];
+}
+
+export async function fetchSegmentContacts(id: string): Promise<{ contacts: ApiContact[]; total: number }> {
+  const data = await apiRequest(`/api/contacts/segments/${encodeURIComponent(id)}/contacts`);
+  return { contacts: (data.contacts ?? []) as ApiContact[], total: Number(data.total ?? 0) };
+}
+
+export async function deleteContactSegment(id: string): Promise<void> {
+  await apiRequest(`/api/contacts/segments/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 // ----------------------------------------
@@ -229,5 +282,18 @@ export async function downloadContactsTemplate(): Promise<void> {
   link.click();
   link.remove();
 
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadContactsExport(): Promise<void> {
+  const csv = await apiRequest("/api/contacts/export");
+  const blob = new Blob([String(csv)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "contacts-export.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
   URL.revokeObjectURL(url);
 }

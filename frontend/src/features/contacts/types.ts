@@ -9,8 +9,15 @@ export type Person = {
   consent: boolean;
   tone: string;
   tags: string[];
+  attributes?: Record<string, unknown>;
   optedOut?: boolean;
   suppressed?: boolean;
+  suppressionLists?: string[];
+  source?: string;
+  optedInAt?: string | null;
+  optInSource?: string;
+  consentHistory?: { status: string; at: string; source: string; note?: string }[];
+  notes?: { _id?: string; body: string; createdAt: string; createdBy?: string }[];
 };
 
 export type ConsentFilter = "All contacts" | "Opted in" | "No consent";
@@ -30,8 +37,10 @@ export type ApiContact = {
   optedOut?: boolean;
   optedOutAt?: string | null;
   suppressed?: boolean;
+  suppressionLists?: string[];
   consentHistory?: { status: string; at: string; source: string; note?: string }[];
-  source: "manual" | "csv_import" | "bulk_api";
+  notes?: { _id?: string; body: string; createdAt: string; createdBy?: string }[];
+  source: "manual" | "csv_import" | "bulk_api" | "whatsapp_inbound";
   createdAt: string;
   updatedAt: string;
 };

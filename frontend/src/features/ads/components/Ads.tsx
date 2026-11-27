@@ -1,12 +1,46 @@
 import { useState } from "react";
-import { Activity, ArrowRight, BarChart3, Check, ChevronRight, FileText, Settings2, ShoppingBag, Sparkles, Users, Zap } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, FileText, Settings2, ShoppingBag, Sparkles, Users, Zap } from "lucide-react";
 import { PageHeading, Pill, Action, Notice } from "../../../components/ui/ui";
+import { LeadFormManager } from "./LeadFormManager";
+import { MetaAdsManagement } from "./MetaAdsManagement";
 
 const adTabs = ["AI ad agent", "Leads", "Forms", "Audience", "Events", "Setup"];
 
 export function Ads({ tab, setTab, notify }: { tab: string; setTab: (tab: string) => void; notify: (message: string) => void }) {
-  const [checked, setChecked] = useState([false, false, false, false, false]); const [business, setBusiness] = useState("Acme Studio"); const [url, setUrl] = useState("https://acmestudio.co"); const [audience, setAudience] = useState("");
-  return <><PageHeading title="Ads Manager" detail="Review campaign inputs and setup without connecting an ad account." action={<Pill tone="amber">Not connected</Pill>} /><div className="ads-layout"><nav className="panel ads-menu">{adTabs.map((item, index) => { const icons = [Sparkles, Users, FileText, Activity, Zap, Settings2]; const Icon = icons[index]; return <button className={tab === item ? "selected" : ""} key={item} onClick={() => setTab(item)}><Icon size={16} />{item}{item === "Setup" && <i>!</i>}</button>; })}</nav><section className="panel ads-content"><div className="ads-heading"><span className="eyebrow">ADS MANAGER / {tab.toUpperCase()}</span><h2>{tab}</h2><p>{tab === "AI ad agent" ? "Draft an ad concept from your business details." : tab === "Setup" ? "Complete the setup checklist before creating an advertisement." : `A sample ${tab.toLowerCase()} view for your workspace.`}</p></div>{tab === "AI ad agent" ? <div className="ads-form"><label>Business name<input value={business} onChange={(event) => setBusiness(event.target.value)} /></label><label>Business URL<input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label><label>Target audience<textarea rows={3} value={audience} onChange={(event) => setAudience(event.target.value)} placeholder="Describe the audience you want to reach" /></label><Action icon={Sparkles} onClick={() => notify("Sample ad preview created. No ad was published.")}>Generate ad preview</Action><div className="ad-preview"><div><b>{business}</b><small>Sponsored · Sample preview</small></div><div className="ad-image"><ShoppingBag size={25} /><span>YOUR PRODUCT IMAGE</span></div><b>Made for the everyday.</b><p>{audience || "Thoughtful essentials, designed to go wherever you do."}</p><button onClick={() => notify("Ad preview button only.")}>Learn more <ArrowRight size={13} /></button></div></div> : tab === "Setup" ? <div className="setup-checklist">{["Connect your Facebook account", "Choose your Facebook page", "Accept Lead Form Terms of Service", "Link your WhatsApp number", "Create an advertisement"].map((item, index) => <button key={item} onClick={() => setChecked(checked.map((value, row) => row === index ? !value : value))}><span className={checked[index] ? "checked" : ""}>{checked[index] && <Check size={13} />}</span><b>{item}<small>{["Facebook sign-in is not available in this demo.", "Select a page after connecting your account.", "Acceptance is not recorded here.", "Connect through the official platform.", "Ad publishing is not available."][index]}</small></b><ChevronRight size={16} /></button>)}<Notice>Selections stay in your browser and do not connect to Facebook or WhatsApp.</Notice></div> : <AdsSample tab={tab} notify={notify} />}</section></div></>;
+  const [business, setBusiness] = useState("Acme Studio");
+  const [url, setUrl] = useState("https://acmestudio.co");
+  const [audience, setAudience] = useState("");
+  const descriptions: Record<string, string> = {
+    "AI ad agent": "Draft an ad concept from your business details.",
+    Leads: "Connect Meta to capture Page lead events and ad attribution.",
+    Forms: "Build real lead, feedback and appointment intake forms.",
+    Setup: "Connect Meta assets for lead delivery and ad attribution.",
+  };
+
+  return <>
+    <PageHeading title="Ads Manager" detail="Manage lead capture forms and review ad attribution connections." action={<Pill tone="amber">Meta lead sync</Pill>} />
+    <div className="ads-layout">
+      <nav className="panel ads-menu" aria-label="Ads manager">
+        {adTabs.map((item, index) => {
+          const icons = [Sparkles, Users, FileText, Activity, Zap, Settings2];
+          const Icon = icons[index];
+          return <button className={tab === item ? "selected" : ""} key={item} onClick={() => setTab(item)}><Icon size={16} />{item}{item === "Setup" && <i>!</i>}</button>;
+        })}
+      </nav>
+      <section className="panel ads-content">
+        <div className="ads-heading"><span className="eyebrow">ADS MANAGER / {tab.toUpperCase()}</span><h2>{tab}</h2><p>{descriptions[tab] || `A ${tab.toLowerCase()} view for your workspace.`}</p></div>
+        {tab === "AI ad agent" ? <div className="ads-form">
+          <label>Business name<input value={business} onChange={(event) => setBusiness(event.target.value)} /></label>
+          <label>Business URL<input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label>
+          <label>Target audience<textarea rows={3} value={audience} onChange={(event) => setAudience(event.target.value)} placeholder="Describe the audience you want to reach" /></label>
+          <Action icon={Sparkles} onClick={() => notify("Sample ad preview created. No ad was published.")}>Generate ad preview</Action>
+          <div className="ad-preview"><div><b>{business}</b><small>Sponsored · Sample preview</small></div><div className="ad-image"><ShoppingBag size={25} /><span>YOUR PRODUCT IMAGE</span></div><b>Made for the everyday.</b><p>{audience || "Thoughtful essentials, designed to go wherever you do."}</p><button onClick={() => notify("Ad preview button only.")}>Learn more <ArrowRight size={13} /></button></div>
+        </div> : tab === "Forms" ? <LeadFormManager notify={notify} />
+          : tab === "Leads" || tab === "Setup" ? <MetaAdsManagement />
+            : <AdsSample tab={tab} notify={notify} />}
+      </section>
+    </div>
+  </>;
 }
 
 function AdsSample({ tab, notify }: { tab: string; notify: (message: string) => void }) {

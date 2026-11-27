@@ -9,12 +9,15 @@ import {
     startCampaign,
     pauseCampaign,
     resumeCampaign,
-    getCampaignAnalytics
+    getCampaignAnalytics,
+    cancelScheduledCampaign,
+    previewCampaign,
+    recordConversion,
+    duplicateCampaign,
+    retryFailedCampaign,
 } from "../controllers/campaign.js";
 
-import {
-    authMiddleware
-} from "../middleware/auth.js";
+import { authMiddleware, requireWorkspaceRoles } from "../middleware/auth.js";
 
 
 const router = express.Router();
@@ -23,12 +26,16 @@ const router = express.Router();
 // All campaign routes require authentication
 
 router.use(authMiddleware);
+const manageCampaigns = requireWorkspaceRoles("owner", "admin", "manager");
 
 
 // CREATE
 
+router.post("/preview", manageCampaigns, previewCampaign);
+
 router.post(
     "/",
+    manageCampaigns,
     createCampaign
 );
 
@@ -61,6 +68,7 @@ router.get(
 
 router.put(
     "/:id",
+    manageCampaigns,
     updateCampaign
 );
 
@@ -69,6 +77,7 @@ router.put(
 
 router.delete(
     "/:id",
+    manageCampaigns,
     deleteCampaign
 );
 
@@ -77,6 +86,7 @@ router.delete(
 
 router.post(
     "/:id/start",
+    manageCampaigns,
     startCampaign
 );
 
@@ -85,6 +95,7 @@ router.post(
 
 router.post(
     "/:id/pause",
+    manageCampaigns,
     pauseCampaign
 );
 
@@ -93,8 +104,14 @@ router.post(
 
 router.post(
     "/:id/resume",
+    manageCampaigns,
     resumeCampaign
 );
+
+router.post("/:id/cancel", manageCampaigns, cancelScheduledCampaign);
+router.post("/:id/events/conversion", manageCampaigns, recordConversion);
+router.post("/:id/duplicate", manageCampaigns, duplicateCampaign);
+router.post("/:id/retry-failed", manageCampaigns, retryFailedCampaign);
 
 
 export default router;

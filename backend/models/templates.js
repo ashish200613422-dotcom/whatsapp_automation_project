@@ -50,7 +50,9 @@ const templateSchema = new mongoose.Schema(
         status: {
             type: String,
             default: "PENDING"
-        }
+        },
+        qualityScore: { type: mongoose.Schema.Types.Mixed, default: null },
+        rejectedReason: { type: String, default: "" },
     },
     {
         timestamps: true

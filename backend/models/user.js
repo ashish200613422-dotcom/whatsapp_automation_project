@@ -41,7 +41,18 @@ const userSchema = new mongoose.Schema(
         profilePicture: {
             type: String,
             default: null
-        }
+        },
+
+        workspaceId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+        workspaceRole: { type: String, enum: ["owner", "admin", "manager", "agent", "analyst"], default: "owner" },
+        memberStatus: { type: String, enum: ["active", "invited", "revoked"], default: "active" },
+        availability: { type: String, enum: ["available", "away", "offline"], default: "available" },
+        notificationPreferences: {
+            inAppMessages: { type: Boolean, default: true },
+            inAppAssignments: { type: Boolean, default: true },
+            emailMessages: { type: Boolean, default: false },
+            emailAssignments: { type: Boolean, default: false },
+        },
     },
     {
         timestamps: true

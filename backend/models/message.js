@@ -23,11 +23,17 @@ const messageSchema = new mongoose.Schema(
       sparse: true,
     },
 
+    inReplyToMessageId: { type: String, default: null, index: true },
+    campaignId: { type: mongoose.Schema.Types.ObjectId, ref: "Campaign", default: null, index: true },
+
     sender: {
       type: String,
-      enum: ["customer", "business"],
+      enum: ["customer", "business", "internal"],
       required: true,
     },
+
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    authorName: { type: String, default: "" },
 
     messageType: {
       type: String,
@@ -66,6 +72,11 @@ const messageSchema = new mongoose.Schema(
 
     error: {
       type: String,
+      default: null,
+    },
+
+    workflowEnqueuedAt: {
+      type: Date,
       default: null,
     },
   },

@@ -1,4 +1,5 @@
 import styles from "./GoogleAuthButton.module.css";
+import { apiUrl } from "@/lib/apiUrl";
 
 function GoogleLogo() {
   return (
@@ -37,7 +38,7 @@ function GoogleLogo() {
   );
 }
 
-export function GoogleAuthButton() {
+export function GoogleAuthButton({ onError }: { onError: (message: string) => void }) {
   return (
     <button
       className={styles.button}
@@ -51,9 +52,11 @@ export function GoogleAuthButton() {
         flex: "0 0 44px",
       }}
       onClick={() => {
-        window.location.assign(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`
-        );
+        try {
+          window.location.assign(apiUrl("/api/auth/google"));
+        } catch (error) {
+          onError(error instanceof Error ? error.message : "Google sign-in is not configured.");
+        }
       }}
     >
       <GoogleLogo />

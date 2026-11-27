@@ -1,13 +1,16 @@
 import express from "express";
 
 import {
-    onboardWhatsAppAccount
+    onboardWhatsAppAccount,
+    listWhatsAppAccounts
 } from "../controllers/whatsappAccount.js";
 
-import {authMiddleware} from "../middleware/auth.js";
+import {authMiddleware, requireWorkspaceRoles} from "../middleware/auth.js";
 
 
 const router = express.Router();
+
+router.get("/accounts", authMiddleware, listWhatsAppAccounts);
 
 
 // Connect WhatsApp account
@@ -15,6 +18,7 @@ const router = express.Router();
 router.post(
     "/onboard",
     authMiddleware,
+    requireWorkspaceRoles("owner", "admin"),
     onboardWhatsAppAccount
 );
 

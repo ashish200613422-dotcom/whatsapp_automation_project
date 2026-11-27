@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogIn, UserPlus } from "lucide-react";
 import { apiRequest } from "@/lib/api";
+import { apiUrl } from "@/lib/apiUrl";
 import styles from "./AuthForm.module.css";
 import { GoogleAuthButton } from "./GoogleAuthButton";
 
@@ -18,6 +19,8 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [googleNotice, setGoogleNotice] = useState("");
+  const [linkAfterLogin, setLinkAfterLogin] = useState(false);
 
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -25,6 +28,28 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [confirmEmail, setConfirmEmail] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const conflict = query.get("googleConflict") === "1";
+    setLinkAfterLogin(conflict && !isRegister);
+    const status = query.get("googleError");
+    if (conflict) {
+      setGoogleNotice("A Loopline account already uses this email. Sign in with that account below; Google will then ask you to confirm the link.");
+    } else if (status) {
+      const messages: Record<string, string> = {
+        unverified: "Google could not confirm this email address. Verify it with Google and try again.",
+        invalid_state: "This Google sign-in attempt expired or was already used. Please try again.",
+        already_linked: "This Google account is already linked to another Loopline account, or your account has a different Google account linked.",
+        email_mismatch: "The verified Google email must match the email on your Loopline account.",
+        sign_in_required: "Sign in to your active Loopline account before linking Google.",
+        failed: "Google sign-in could not be completed. Please try again.",
+      };
+      setGoogleNotice(messages[status] || "Google sign-in could not be completed. Please try again.");
+    }
+    const linked = query.get("googleLinked") === "1";
+    if (linked) setGoogleNotice("Google was linked to your Loopline account successfully.");
+  }, [isRegister]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,17 +80,19 @@ export function AuthForm({ mode }: AuthFormProps) {
             password,
           }
         : {
-            username: username.trim(),
             email: loginEmail.trim().toLowerCase(),
             password,
           };
 
-      const data = await apiRequest(endpoint, {
+      await apiRequest(endpoint, {
         method: "POST",
         body: JSON.stringify(body),
       });
 
-      console.log("Authentication successful:", data);
+      if (linkAfterLogin) {
+        window.location.assign(apiUrl("/api/auth/google/link"));
+        return;
+      }
 
       // Redirect only after successful registration or login.
       router.push("/dashboard");
@@ -95,8 +122,14 @@ export function AuthForm({ mode }: AuthFormProps) {
       <p>
         {isRegister
           ? "Start with a free trial. No credit card needed."
-          : "Enter your credentials to access your workspace."}
+          : "Enter your email and password to access your workspace."}
       </p>
+
+      {googleNotice && (
+        <p role="status" aria-live="polite" className={styles.googleNotice}>
+          {googleNotice}
+        </p>
+      )}
 
       <form className="form" onSubmit={handleSubmit}>
         {isRegister && (
@@ -105,23 +138,25 @@ export function AuthForm({ mode }: AuthFormProps) {
             <input
               required
               autoComplete="name"
-              placeholder="Aanya Kapoor"
+              placeholder="Your full name"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </label>
         )}
 
-        <label>
-          Username
-          <input
-            required
-            autoComplete="username"
-            placeholder="aanya123"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </label>
+        {isRegister && (
+          <label>
+            Username
+            <input
+              required
+              autoComplete="username"
+              placeholder="yourusername"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </label>
+        )}
 
         <label>
           Email address
@@ -209,7 +244,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               ? "Please wait..."
               : isRegister
                 ? "Create account"
-                : "Sign in"}
+                : linkAfterLogin ? "Sign in and link Google" : "Sign in"}
           </span>
         </button>
       </form>
@@ -222,7 +257,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             <span />
           </div>
 
-          <GoogleAuthButton />
+          <GoogleAuthButton onError={setGoogleNotice} />
         </>
       )}
 

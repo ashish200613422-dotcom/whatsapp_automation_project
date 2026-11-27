@@ -3,6 +3,8 @@ import { apiRequest } from "@/lib/api";
 import type {
   Workflow,
   CreateWorkflowData,
+  WorkflowRunRecord,
+  WorkflowRunStats,
 } from "../types/workflow.types";
 
 interface ApiResponse<T> {
@@ -131,4 +133,18 @@ export async function deactivateWorkflow(
     }
   );
 
+}
+
+export async function getWorkflowRuns(id: string): Promise<{ runs: WorkflowRunRecord[]; stats: WorkflowRunStats }> {
+  const response = await apiRequest(`/api/workflows/${id}/runs`) as ApiResponse<{ runs: WorkflowRunRecord[]; stats: WorkflowRunStats }>;
+  return response.data;
+}
+
+export async function retryWorkflowRun(id: string, runId: string): Promise<void> {
+  await apiRequest(`/api/workflows/${id}/runs/${runId}/retry`, { method: "POST" });
+}
+
+export async function testWorkflow(id: string, input: { messageText?: string; eventType?: string }): Promise<{ triggerMatched: boolean; message: string; steps: { stepIndex: number; action: string; input: unknown; conditionMatched?: boolean }[] }> {
+  const response = await apiRequest(`/api/workflows/${id}/test`, { method: "POST", body: JSON.stringify(input) }) as ApiResponse<{ triggerMatched: boolean; message: string; steps: { stepIndex: number; action: string; input: unknown; conditionMatched?: boolean }[] }>;
+  return response.data;
 }

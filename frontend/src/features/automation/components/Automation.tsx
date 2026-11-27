@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { Plus, RefreshCw, Workflow as WorkflowIcon } from "lucide-react";
+import { Plus, RefreshCw, Workflow as WorkflowIcon, X, RotateCcw } from "lucide-react";
 
 import {
   getWorkflows,
@@ -11,11 +11,16 @@ import {
   deleteWorkflow,
   activateWorkflow,
   deactivateWorkflow,
+  getWorkflowRuns,
+  retryWorkflowRun,
+  testWorkflow,
 } from "../api/workflowApi";
 
 import type {
   Workflow,
   CreateWorkflowData,
+  WorkflowRunRecord,
+  WorkflowRunStats,
 } from "../types/workflow.types";
 
 import WorkflowCard from "./WorkflowCard";
@@ -35,6 +40,10 @@ export default function Automation() {
 
   const [selectedWorkflow, setSelectedWorkflow] =
     useState<Workflow | null>(null);
+  const [runsWorkflow, setRunsWorkflow] = useState<Workflow | null>(null);
+  const [workflowRuns, setWorkflowRuns] = useState<WorkflowRunRecord[]>([]);
+  const [workflowRunStats, setWorkflowRunStats] = useState<WorkflowRunStats | null>(null);
+  const [runsLoading, setRunsLoading] = useState(false);
 
 
   // FETCH WORKFLOWS
@@ -43,12 +52,9 @@ export default function Automation() {
 
     try {
 
-      setLoading(true);
-
-      setError("");
-
       const data = await getWorkflows();
 
+      setError("");
       setWorkflows(data);
 
     } catch (err) {
@@ -69,10 +75,16 @@ export default function Automation() {
 
 
   useEffect(() => {
-
-    fetchWorkflows();
-
-  }, [fetchWorkflows]);
+    let mounted = true;
+    getWorkflows().then((data) => {
+      if (!mounted) return;
+      setError("");
+      setWorkflows(data);
+    }).catch((err) => {
+      if (mounted) setError(err instanceof Error ? err.message : "Unable to load workflows");
+    }).finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, []);
 
 
   // CREATE OR UPDATE
@@ -185,6 +197,42 @@ export default function Automation() {
 
     setBuilderOpen(true);
 
+  }
+
+  async function openRuns(workflow: Workflow) {
+    setRunsWorkflow(workflow);
+    setWorkflowRunStats(null);
+    setRunsLoading(true);
+    try { const result = await getWorkflowRuns(workflow._id); setWorkflowRuns(result.runs); setWorkflowRunStats(result.stats); }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to load workflow runs."); }
+    finally { setRunsLoading(false); }
+  }
+
+  async function retryRun(runId: string) {
+    if (!runsWorkflow) return;
+    try {
+      await retryWorkflowRun(runsWorkflow._id, runId);
+      const result = await getWorkflowRuns(runsWorkflow._id);
+      setWorkflowRuns(result.runs);
+      setWorkflowRunStats(result.stats);
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to retry workflow run."); }
+  }
+
+  async function handleTest(workflow: Workflow) {
+    const needsMessage = workflow.trigger.type === "any_message" || workflow.trigger.type === "keyword";
+    const messageText = needsMessage ? window.prompt("Sample incoming message for the dry run:", workflow.trigger.keywords?.[0] || "I need help") : "";
+    if (needsMessage && messageText === null) return;
+    try {
+      const result = await testWorkflow(workflow._id, {
+        messageText: messageText || "",
+        ...(workflow.trigger.type === "event" ? { eventType: workflow.trigger.eventType } : {}),
+        ...(workflow.trigger.type === "scheduled" ? { eventType: "scheduled" } : {}),
+      });
+      const details = result.steps.map((step) => `Step ${step.stepIndex + 1}: ${step.action}${step.conditionMatched === undefined ? "" : step.conditionMatched ? " (condition matched)" : " (condition did not match)"}`).join("\n");
+      window.alert(`${result.message}\n\n${result.triggerMatched ? details || "No steps to execute." : "Trigger did not match."}`);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Unable to run workflow dry run.");
+    }
   }
 
 
@@ -377,6 +425,8 @@ export default function Automation() {
                 onActivate={handleActivate}
 
                 onDeactivate={handleDeactivate}
+                onRuns={openRuns}
+                onTest={handleTest}
 
               />
 
@@ -407,6 +457,8 @@ export default function Automation() {
         />
 
       )}
+
+      {runsWorkflow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6" role="dialog" aria-modal="true"><header className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-semibold">Run history · {runsWorkflow.name}</h2><p className="text-sm text-gray-500">Execution results and failures for this workflow.</p></div><button aria-label="Close run history" onClick={() => setRunsWorkflow(null)}><X size={18} /></button></header>{workflowRunStats && <div className="mb-4 grid grid-cols-3 gap-2 text-center text-sm sm:grid-cols-6">{(["total", "completed", "failed", "unknown", "running", "pending"] as const).map((status) => <div className="rounded-lg bg-gray-50 p-2" key={status}><strong className="block">{workflowRunStats[status]}</strong><span className="capitalize text-gray-500">{status}</span></div>)}</div>}{runsLoading ? <p>Loading runs…</p> : workflowRuns.length ? <div className="space-y-3">{workflowRuns.map((run) => <article className="rounded-lg border p-4" key={run._id}><div className="flex items-center justify-between"><b>{run.status.toUpperCase()}</b><time className="text-sm text-gray-500">{new Date(run.createdAt).toLocaleString()}</time></div><p className="mt-1 text-sm">Step {run.currentStep + 1} · {run.attempts} attempts · {run.messageText}</p>{run.error && <p className="mt-2 text-sm text-red-700">{run.error}</p>}{run.stepResults?.length > 0 && <details className="mt-2 text-sm"><summary className="cursor-pointer">Step inputs and results ({run.stepResults.length})</summary><pre className="mt-1 max-h-64 overflow-auto rounded bg-gray-50 p-3">{JSON.stringify(run.stepResults.map((result) => ({ step: result.stepIndex + 1, action: result.action, attempt: result.attempt, status: result.status, input: result.input, result: result.result, error: result.error })), null, 2)}</pre></details>}{run.status === "failed" && runsWorkflow.status === "active" && <button className="mt-3 flex items-center gap-1 rounded border px-3 py-2 text-sm" onClick={() => void retryRun(run._id)}><RotateCcw size={14} />Retry failed run</button>}</article>)}</div> : <p>No runs yet.</p>}</section></div>}
 
     </div>
 

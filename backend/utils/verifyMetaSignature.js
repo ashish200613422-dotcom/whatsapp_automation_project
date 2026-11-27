@@ -7,7 +7,7 @@ export const verifyMetaSignature = (req) => {
 
     const signature = req.headers["x-hub-signature-256"];
 
-    if (!signature || !req.rawBody) {
+    if (!signature || !req.rawBody || !config.META_APP_SECRET) {
         return false;
     }
 

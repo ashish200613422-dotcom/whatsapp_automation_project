@@ -66,12 +66,15 @@ export const registerUser = async ({
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    const user = await User.create({
+    const user = new User({
         name,
         username: normalizedUsername,
         email: normalizedEmail,
         password: hashedPassword
     });
+    user.workspaceId = user._id;
+    user.workspaceRole = "owner";
+    await user.save();
 
     const token = createToken(user._id);
 
@@ -81,7 +84,7 @@ export const registerUser = async ({
             name: user.name,
             username: user.username,
             email: user.email,
-            role: user.role
+            role: user.workspaceRole
         },
         token
     };
@@ -91,25 +94,21 @@ export const registerUser = async ({
 // LOGIN USER
 
 export const loginUser = async ({
-    username,
     email,
     password
 }) => {
 
     if (
-        typeof username !== "string" ||
-        !username.trim() ||
         typeof email !== "string" ||
         !email.trim() ||
         typeof password !== "string" ||
         !password
     ) {
-        const error = new Error("Username, email, and password are required");
+        const error = new Error("Email and password are required");
         error.statusCode = 400;
         throw error;
     }
 
-    const normalizedUsername = username.trim().toLowerCase();
     const normalizedEmail = email.trim().toLowerCase();
 
     const user = await User.findOne({
@@ -133,27 +132,6 @@ export const loginUser = async ({
         throw error;
     }
 
-    if (user.username && user.username !== normalizedUsername) {
-        const error = new Error("Invalid username, email, or password");
-        error.statusCode = 401;
-        throw error;
-    }
-
-    if (!user.username) {
-        const existingUsername = await User.findOne({
-            username: normalizedUsername
-        });
-
-        if (existingUsername) {
-            const error = new Error("Username already taken");
-            error.statusCode = 409;
-            throw error;
-        }
-
-        user.username = normalizedUsername;
-        await user.save();
-    }
-
     const token = createToken(user._id);
 
     return {
@@ -162,7 +140,7 @@ export const loginUser = async ({
             name: user.name,
             username: user.username,
             email: user.email,
-            role: user.role
+            role: user.workspaceRole
         },
         token
     };
@@ -171,10 +149,10 @@ export const loginUser = async ({
 
 // GET CURRENT USER
 
-export const getCurrentUser = async (userId) => {
+export const getCurrentUser = async (userId, providedUserModel = User) => {
 
-    const user = await User.findById(userId).select(
-        "_id name username email role createdAt"
+    const user = await providedUserModel.findById(userId).select(
+        "_id name username email profilePicture workspaceId workspaceRole availability createdAt"
     );
 
     if (!user) {
@@ -184,4 +162,23 @@ export const getCurrentUser = async (userId) => {
     }
 
     return user;
+};
+
+export const updateCurrentUser = async (userId, { name }, providedUserModel = User) => {
+    if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
+        const error = new Error("Name is required and must be 100 characters or fewer");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const user = await providedUserModel.findById(userId);
+    if (!user) {
+        const error = new Error("User not found");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    user.name = name.trim();
+    await user.save();
+    return getCurrentUser(userId, providedUserModel);
 };

@@ -22,7 +22,10 @@ const conditionSchema = new mongoose.Schema({
 const segmentSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, required: true },
   name: { type: String, required: true, trim: true, maxlength: 80 },
-  conditions: { type: [conditionSchema], default: [] }
+  type: { type: String, enum: ["static", "dynamic"], default: "dynamic" },
+  logic: { type: String, enum: ["and", "or"], default: "and" },
+  conditions: { type: [conditionSchema], default: [] },
+  contactIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Contact" }],
 }, { timestamps: true });
 segmentSchema.index({ userId: 1, name: 1 }, { unique: true });
 

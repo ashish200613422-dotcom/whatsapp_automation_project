@@ -36,6 +36,11 @@ const whatsappAccountSchema = new mongoose.Schema({
         select: false
     },
 
+    tokenExpiresAt: {
+        type: Date,
+        default: null
+    },
+
     status: {
         type: String,
         enum: ["CONNECTED", "DISCONNECTED", "PENDING"],

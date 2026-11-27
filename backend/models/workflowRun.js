@@ -7,6 +7,8 @@ const workflowRunSchema = new mongoose.Schema(
       ref: "Workflow",
       required: true,
     },
+    parentRunId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkflowRun", default: null },
+    workflowChain: { type: [mongoose.Schema.Types.ObjectId], default: [] },
 
     userId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -32,15 +34,19 @@ const workflowRunSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    triggerEventType: { type: String, default: null },
+    eventData: { type: mongoose.Schema.Types.Mixed, default: null },
 
     currentStep: {
       type: Number,
       default: 0,
     },
+    currentStepAttempts: { type: Number, default: 0 },
+    currentStepSending: { type: Boolean, default: false },
 
     status: {
       type: String,
-      enum: ["pending", "running", "completed", "failed"],
+      enum: ["pending", "running", "completed", "failed", "unknown"],
       default: "pending",
     },
 
@@ -48,6 +54,20 @@ const workflowRunSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    leaseUntil: { type: Date, default: null, index: true },
+    attempts: { type: Number, default: 0 },
+    stepResults: [{
+      stepIndex: Number,
+      attempt: { type: Number, default: 1 },
+      action: String,
+      status: { type: String, enum: ["completed", "failed"] },
+      input: mongoose.Schema.Types.Mixed,
+      startedAt: Date,
+      completedAt: Date,
+      result: mongoose.Schema.Types.Mixed,
+      error: String,
+    }],
 
     error: {
       type: String,
@@ -75,6 +95,7 @@ workflowRunSchema.index(
     unique: true,
   }
 );
+workflowRunSchema.index({ status: 1, nextRunAt: 1, leaseUntil: 1, createdAt: 1 });
 
 const WorkflowRun = whatsappDB.model(
   "WorkflowRun",

@@ -2,19 +2,18 @@ import {
   Template,
   CreateTemplatePayload,
 } from "@/types/template";
+import { apiFetch } from "./apiUrl";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+export type WhatsAppBusinessAccount = { wabaId: string; phoneNumberId: string; displayPhoneNumber?: string; businessName?: string };
 
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await apiFetch(endpoint, {
     ...options,
-    credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...options.headers,
     },
   });
@@ -30,15 +29,15 @@ async function request<T>(
   return result;
 }
 
-export async function getTemplates(): Promise<Template[]> {
-  const result: any = await request("/api/templates");
+export async function getTemplates(wabaId?: string): Promise<Template[]> {
+  const query = wabaId ? `?wabaId=${encodeURIComponent(wabaId)}` : "";
+  const result = await request<{ success: boolean; data?: { templates?: Template[] } }>(`/api/templates${query}`);
+  return result.data?.templates || [];
+}
 
-  return (
-    result.templates ||
-    result.data?.templates ||
-    result.data ||
-    []
-  );
+export async function getConnectedWhatsAppAccounts(): Promise<WhatsAppBusinessAccount[]> {
+  const result = await request<{ accounts?: WhatsAppBusinessAccount[] }>("/api/whatsapp/accounts");
+  return result.accounts || [];
 }
 
 export async function createTemplate(
@@ -54,4 +53,16 @@ export async function deleteTemplate(id: string) {
   return request(`/api/templates/${id}`, {
     method: "DELETE",
   });
+}
+
+export async function updateTemplate(id: string, payload: { category: string; components: Template["components"] }) {
+  return request(`/api/templates/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export async function uploadTemplateMediaSample(file: File, wabaId: string, format: "IMAGE" | "VIDEO" | "DOCUMENT") {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("wabaId", wabaId);
+  form.append("format", format);
+  return request<{ success: boolean; data: { handle: string } }>("/api/templates/media-sample", { method: "POST", body: form });
 }

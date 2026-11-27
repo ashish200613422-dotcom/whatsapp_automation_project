@@ -7,7 +7,7 @@ export function Action({ children, onClick, secondary = false, icon: Icon, type 
 }
 
 export function Avatar({ person, small = false }: { person?: AvatarPerson; small?: boolean }) {
-  return <span className={`avatar ${person?.tone ?? "gold"} ${small ? "avatar-small" : ""}`}>{person?.initials ?? "AK"}</span>;
+  return <span className={`avatar ${person?.tone ?? "gold"} ${small ? "avatar-small" : ""}`}>{person?.initials ?? "?"}</span>;
 }
 
 export function Pill({ children, tone = "gray" }: { children: ReactNode; tone?: string }) {

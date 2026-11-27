@@ -8,6 +8,8 @@ import {
 } from "react";
 
 import type { Dispatch, SetStateAction } from "react";
+import { META_GRAPH_API_VERSION } from "../../../lib/metaGraphApiVersion";
+import { apiFetch } from "../../../lib/apiUrl";
 
 type WhatsAppStatus = "Not connected" | "Pending" | "Connected";
 
@@ -22,12 +24,9 @@ interface SignupDetails {
   phoneNumberId: string;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
 const APP_ID = process.env.NEXT_PUBLIC_META_APP_ID;
 const CONFIG_ID = process.env.NEXT_PUBLIC_META_CONFIG_ID;
-const GRAPH_VERSION = process.env.NEXT_PUBLIC_META_GRAPH_VERSION;
-
+const EMBEDDED_SIGNUP_VERSION = process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_VERSION || "v4";
 export function Setup({ notify, status, setStatus }: SetupProps) {
   const [loading, setLoading] = useState(false);
   const [sdkReady, setSdkReady] = useState(false);
@@ -38,8 +37,8 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
 
   // 1. Load and initialize Facebook SDK
   useEffect(() => {
-    if (!APP_ID || !GRAPH_VERSION) {
-      notify("Meta App ID or Graph API version is missing.");
+    if (!APP_ID) {
+      notify("Meta App ID is missing.");
       return;
     }
 
@@ -50,7 +49,7 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
         appId: APP_ID,
         autoLogAppEvents: true,
         xfbml: false,
-        version: GRAPH_VERSION,
+        version: META_GRAPH_API_VERSION,
       });
 
       setSdkReady(true);
@@ -107,22 +106,13 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
       return;
     }
 
-    if (!API_URL) {
-      notify("NEXT_PUBLIC_API_URL is missing.");
-      setLoading(false);
-      return;
-    }
-
     processingRef.current = true;
     setLoading(true);
     setStatus("Pending");
 
     try {
-      const response = await fetch(
-        `${API_URL.replace(/\/$/, "")}/api/whatsapp/onboard`,
-        {
+      const response = await apiFetch("/api/whatsapp/onboard", {
           method: "POST",
-          credentials: "include",
           headers: {
             "Content-Type": "application/json",
           },
@@ -131,8 +121,7 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
             wabaId: signupDetailsRef.current.wabaId,
             phoneNumberId: signupDetailsRef.current.phoneNumberId,
           }),
-        }
-      );
+      });
 
       const data = await response.json();
 
@@ -185,6 +174,7 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
         event?: string;
         data?: {
           waba_id?: string;
+          messaging_account_ids?: string[];
           phone_number_id?: string;
         };
       };
@@ -216,8 +206,8 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
       }
 
       // Signup completed
-      if (message.event === "FINISH") {
-        const wabaId = message.data?.waba_id;
+      if (message.event === "FINISH" || message.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
+        const wabaId = message.data?.waba_id || message.data?.messaging_account_ids?.[0];
         const phoneNumberId = message.data?.phone_number_id;
 
         if (!wabaId || !phoneNumberId) {
@@ -244,13 +234,27 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
 
   // 4. Start Meta Embedded Signup
   const connectWhatsApp = () => {
-    if (!APP_ID || !CONFIG_ID || !GRAPH_VERSION) {
+    if (!APP_ID || !CONFIG_ID) {
       notify("Please configure your Meta environment variables.");
+      return;
+    }
+
+    if (!["v4", "v5"].includes(EMBEDDED_SIGNUP_VERSION)) {
+      notify("NEXT_PUBLIC_META_EMBEDDED_SIGNUP_VERSION must be v4 or v5 and match your Meta Login for Business configuration.");
       return;
     }
 
     if (!window.FB || !sdkReady) {
       notify("Facebook SDK is still loading. Please try again.");
+      return;
+    }
+
+    if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+      notify("Meta Embedded Signup requires HTTPS. Open the frontend using its HTTPS development URL.");
+      return;
+    }
+    if (window.location.protocol !== "https:") {
+      notify("Meta Embedded Signup requires HTTPS. Use an HTTPS frontend tunnel for this test.");
       return;
     }
 
@@ -284,9 +288,7 @@ export function Setup({ notify, status, setStatus }: SetupProps) {
         config_id: CONFIG_ID,
         response_type: "code",
         override_default_response_type: true,
-        extras: {
-          setup: {},
-        },
+        extras: { version: EMBEDDED_SIGNUP_VERSION },
       }
     );
   };

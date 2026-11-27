@@ -9,6 +9,8 @@ const conversationSchema = new mongoose.Schema(
       index: true,
     },
 
+    contactId: { type: mongoose.Schema.Types.ObjectId, ref: "Contact", default: null, index: true },
+
     wabaId: {
       type: String,
       required: true,
@@ -39,6 +41,11 @@ const conversationSchema = new mongoose.Schema(
       default: Date.now,
     },
 
+    customerLastMessageAt: {
+      type: Date,
+      default: null,
+    },
+
     unreadCount: {
       type: Number,
       default: 0,
@@ -49,6 +56,10 @@ const conversationSchema = new mongoose.Schema(
       enum: ["open", "closed"],
       default: "open",
     },
+
+    archived: { type: Boolean, default: false, index: true },
+
+    priority: { type: String, enum: ["low", "normal", "high"], default: "normal" },
 
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,

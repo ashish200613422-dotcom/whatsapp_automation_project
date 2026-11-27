@@ -2,7 +2,10 @@ import axios from "axios";
 import config from "../core/config.js";
 
 
-const GRAPH_API = `https://graph.facebook.com/${config.META_GRAPH_VERSION || "v26.0"}`;
+export const getMetaCampaignGraphApi = (apiVersion = config.META_API_VERSION) =>
+    `https://graph.facebook.com/${apiVersion}`;
+
+const GRAPH_API = getMetaCampaignGraphApi();
 
 
 // ========================================
@@ -15,7 +18,9 @@ export const sendCampaignMessage = async ({
     phone,
     templateName,
     language,
-    components
+    components,
+    requestKey,
+    timeoutMs = 30_000,
 }) => {
 
     try {
@@ -31,6 +36,8 @@ export const sendCampaignMessage = async ({
                 to: phone,
 
                 type: "template",
+
+                ...(requestKey ? { biz_opaque_callback_data: requestKey } : {}),
 
                 template: {
                     name: templateName,
@@ -49,7 +56,8 @@ export const sendCampaignMessage = async ({
                 headers: {
                     Authorization: `Bearer ${accessToken}`,
                     "Content-Type": "application/json"
-                }
+                },
+                timeout: timeoutMs
             }
         );
 
@@ -73,7 +81,9 @@ export const sendCampaignMessage = async ({
 
             error:
                 error.response?.data?.error?.message ||
-                error.message
+                error.message,
+            retryable: error.response?.status === 429 || [4, 17, 613, 80007, 130429, 131056].includes(Number(error.response?.data?.error?.code)),
+            ambiguous: !error.response || Number(error.response.status) >= 500,
         };
 
     }

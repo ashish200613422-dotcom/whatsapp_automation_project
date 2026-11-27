@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isMetaEmbeddedSignupOrigin } from "../../lib/metaMessageOrigin.mjs";
+import { META_GRAPH_API_VERSION } from "../../lib/metaGraphApiVersion";
+import { API_BASE_URL, apiFetch } from "../../lib/apiUrl";
 
 const APP_ID = process.env.NEXT_PUBLIC_META_APP_ID!;
 
 const CONFIG_ID = process.env.NEXT_PUBLIC_META_CONFIG_ID!;
 
-const GRAPH_VERSION =
-  process.env.NEXT_PUBLIC_META_GRAPH_VERSION || "v26.0";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = API_BASE_URL;
 
 interface SignupDetails {
   wabaId: string;
@@ -45,14 +45,12 @@ export function Setup() {
     }
 
     window.fbAsyncInit = function () {
-
       window.FB.init({
         appId: APP_ID,
         autoLogAppEvents: true,
         xfbml: false,
-        version: GRAPH_VERSION,
+        version: META_GRAPH_API_VERSION,
       });
-
     };
 
     const script = document.createElement("script");
@@ -89,12 +87,9 @@ export function Setup() {
 
     try {
 
-      const response = await fetch(
-        `${API_URL}/api/whatsapp/onboard`,
-        {
+      const response = await apiFetch("/api/whatsapp/onboard", {
           method: "POST",
 
-          credentials: "include",
 
           headers: {
             "Content-Type": "application/json",
@@ -114,8 +109,7 @@ export function Setup() {
 
           }),
 
-        }
-      );
+      });
 
       const result = await response.json();
 
@@ -159,7 +153,7 @@ export function Setup() {
 
     const handleMessage = (event: MessageEvent) => {
 
-      if (!event.origin.endsWith("facebook.com")) {
+      if (!isMetaEmbeddedSignupOrigin(event.origin)) {
         return;
       }
 

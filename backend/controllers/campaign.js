@@ -7,17 +7,31 @@ import {
     executeCampaignService,
     pauseCampaignService,
     resumeCampaignService,
-    getCampaignAnalyticsService
+    getCampaignAnalyticsService,
+    cancelScheduledCampaignService,
+    previewCampaignService,
+    duplicateCampaignService,
+    retryFailedCampaignService,
 } from "../services/campaign.js";
 
 import {
     getWhatsAppAccessToken
 } from "../services/whatsappAccount.js";
+import { recordCampaignConversion } from "../services/campaignEvents.js";
 
 
 // ========================================
 // CREATE CAMPAIGN
 // ========================================
+
+export const previewCampaign = async (req, res) => {
+    try {
+        const preview = await previewCampaignService(req.user.id, req.body);
+        return res.json({ success: true, preview });
+    } catch (error) {
+        return res.status(error.statusCode || 400).json({ success: false, message: error.message || "Unable to preview campaign" });
+    }
+};
 
 export const createCampaign = async (req, res) => {
 
@@ -242,7 +256,9 @@ export const startCampaign = async (req, res) => {
             campaign.phoneNumberId
         );
 
+        const recoverInterrupted = campaign.status === "paused";
         campaign.status = "running";
+        campaign.workerLeaseUntil = new Date(Date.now() + 10 * 60 * 1000);
 
         await campaign.save();
 
@@ -250,7 +266,8 @@ export const startCampaign = async (req, res) => {
 
             campaign._id.toString(),
 
-            accessToken
+            accessToken,
+            { recoverInterrupted }
 
         ).catch(console.error);
 
@@ -412,4 +429,40 @@ export const getCampaignAnalytics = async (req, res) => {
 
     }
 
+};
+
+export const cancelScheduledCampaign = async (req, res) => {
+    try {
+        const campaign = await cancelScheduledCampaignService(req.user.id, req.params.id);
+        return res.status(200).json({ success: true, campaign });
+    } catch (error) {
+        return res.status(error.statusCode || 400).json({ success: false, message: error.message });
+    }
+};
+
+export const recordConversion = async (req, res) => {
+    try {
+        const result = await recordCampaignConversion(req.user.id, req.params.id, req.body);
+        return res.status(result.duplicate ? 200 : 201).json({ success: true, ...result });
+    } catch (error) {
+        return res.status(error.statusCode || 400).json({ success: false, message: error.message || "Unable to record conversion" });
+    }
+};
+
+export const duplicateCampaign = async (req, res) => {
+    try {
+        const campaign = await duplicateCampaignService(req.user.id, req.params.id);
+        return res.status(201).json({ success: true, campaign });
+    } catch (error) {
+        return res.status(error.statusCode || 400).json({ success: false, message: error.message || "Unable to duplicate campaign" });
+    }
+};
+
+export const retryFailedCampaign = async (req, res) => {
+    try {
+        const campaign = await retryFailedCampaignService(req.user.id, req.params.id);
+        return res.status(201).json({ success: true, campaign });
+    } catch (error) {
+        return res.status(error.statusCode || 400).json({ success: false, message: error.message || "Unable to retry failed recipients" });
+    }
 };

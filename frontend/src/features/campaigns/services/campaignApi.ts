@@ -3,12 +3,8 @@ import type {
   CampaignAnalytics,
   CreateCampaignPayload,
 } from "../types";
+import { apiFetch } from "../../../lib/apiUrl";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
-
-const CAMPAIGN_URL = `${API_URL}/api/campaigns`;
 
 interface ApiResponse<T> {
   success?: boolean;
@@ -22,9 +18,8 @@ async function request<T>(
   endpoint: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${CAMPAIGN_URL}${endpoint}`, {
+  const response = await apiFetch(`/api/campaigns${endpoint}`, {
     ...options,
-    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...options.headers,
@@ -77,6 +72,18 @@ export async function createCampaign(
   }
 
   return data.campaign;
+}
+
+export type CampaignPreview = {
+  audience: { type: "manual" | "all" | "tag" | "segment" | "campaign"; value?: string; campaignId?: string; filter?: string };
+  eligibleRecipients: number;
+  template: { name: string; language: string; category: string; components: Array<{ type: string; format?: string; text?: string; buttons?: Array<{ type: string; text: string }> }> };
+};
+
+export async function previewCampaign(payload: CreateCampaignPayload): Promise<CampaignPreview> {
+  const data = await request<{ success: boolean; preview?: CampaignPreview }>("/preview", { method: "POST", body: JSON.stringify(payload) });
+  if (!data.preview) throw new Error("Unable to preview campaign.");
+  return data.preview;
 }
 
 // UPDATE CAMPAIGN
@@ -139,6 +146,24 @@ export async function resumeCampaign(id: string): Promise<Campaign> {
     throw new Error(data.message || "Unable to resume campaign.");
   }
 
+  return data.campaign;
+}
+
+export async function cancelScheduledCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}/cancel`, { method: "POST" });
+  if (!data.campaign) throw new Error(data.message || "Unable to cancel scheduled campaign.");
+  return data.campaign;
+}
+
+export async function duplicateCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}/duplicate`, { method: "POST" });
+  if (!data.campaign) throw new Error(data.message || "Unable to duplicate campaign.");
+  return data.campaign;
+}
+
+export async function retryFailedCampaign(id: string): Promise<Campaign> {
+  const data = await request<ApiResponse<Campaign>>(`/${id}/retry-failed`, { method: "POST" });
+  if (!data.campaign) throw new Error(data.message || "Unable to retry failed recipients.");
   return data.campaign;
 }
 

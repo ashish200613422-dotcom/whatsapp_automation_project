@@ -1,15 +1,11 @@
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/$/, "");
+import { apiFetch } from "./apiUrl";
 
 export async function apiRequest(
   endpoint: string,
   options: RequestInit = {}
 ) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await apiFetch(endpoint, {
     ...options,
-
-    credentials: "include",
 
     headers: {
       ...(options.body instanceof FormData

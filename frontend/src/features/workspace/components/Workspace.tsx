@@ -3,12 +3,10 @@
 import Automation from "../../automation/components/Automation";
 
 import {
-  Activity,
   ArrowRight,
   BarChart3,
   Bell,
   Bot,
-  CalendarDays,
   CheckCircle2,
   ContactRound,
   ChevronDown,
@@ -43,6 +41,8 @@ import {
 } from "react";
 
 import { useRouter } from "next/navigation";
+import Image from "next/image";
+import { io } from "socket.io-client";
 
 import { Ads } from "../../ads/components/Ads";
 import { Agent } from "../../ai-agent/components/Agent";
@@ -52,12 +52,20 @@ import {
 } from "../../contacts/components/Contacts";
 
 import { ContactImport } from "../../contacts/components/ContactImport";
+import { ContactSegments } from "../../contacts/components/ContactSegments";
 
 import {
   CONTACT_PAGE_SIZE,
   createContact,
+  updateContact as updateContactApi,
+  updateContactConsent as updateContactConsentApi,
+  deleteContact as deleteContactApi,
   fetchContacts,
   fetchContactDefinitions,
+  fetchContactSegments,
+  downloadContactsExport,
+  addContactNote,
+  setContactSuppression,
 } from "../../contacts/services/contactApi";
 
 import {
@@ -99,6 +107,12 @@ import type {
 import type { WorkspacePage } from "../types";
 
 import { workspaceRoutes } from "../routes";
+import { apiRequest } from "../../../lib/api";
+import { backendOrigin } from "../../../lib/apiUrl";
+import { useAuthenticatedUser } from "../../auth/context/AuthenticatedUserContext";
+
+type InboxNotification = { _id: string; type: string; title: string; body: string; conversationId?: string; readAt?: string | null; createdAt: string };
+type NotificationPreferences = { inAppMessages: boolean; inAppAssignments: boolean; emailMessages: boolean; emailAssignments: boolean };
 
 // ==========================================
 // NAVIGATION
@@ -127,9 +141,11 @@ const nav: {
 function Avatar({
   person,
   small = false,
+  imageUrl,
 }: {
   person?: Person;
   small?: boolean;
+  imageUrl?: string | null;
 }) {
   return (
     <span
@@ -137,7 +153,7 @@ function Avatar({
         small ? "avatar-small" : ""
       }`}
     >
-      {person?.initials ?? "AK"}
+      {imageUrl ? <Image src={imageUrl} width={36} height={36} alt="" unoptimized /> : person?.initials ?? "?"}
     </span>
   );
 }
@@ -239,10 +255,15 @@ function Modal({
 
 export default function Workspace({
   page,
+  children,
 }: {
   page: WorkspacePage;
+  children?: ReactNode;
 }) {
   const router = useRouter();
+  const { user } = useAuthenticatedUser();
+  const userInitials = user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?";
+  const userPerson: Person = { initials: userInitials, tone: "gold", name: user?.name || "Account", phone: "", email: user?.email || "", segment: "", consent: false, tags: [] };
 
   // ----------------------------------------
   // GENERAL UI STATE
@@ -250,6 +271,11 @@ export default function Workspace({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<InboxNotification[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ inAppMessages: true, inAppAssignments: true, emailMessages: false, emailAssignments: false });
+  const [emailNotificationsConfigured, setEmailNotificationsConfigured] = useState(false);
   const [templateFieldSection, setTemplateFieldSection] = useState<"tags" | "attributes" | "all">("all");
   const [toast, setToast] = useState("");
 
@@ -275,6 +301,12 @@ export default function Workspace({
 
   const [consentFilter, setConsentFilter] =
     useState<ConsentFilter>("All contacts");
+  const [contactTagFilter, setContactTagFilter] = useState("");
+  const [contactSourceFilter, setContactSourceFilter] = useState("");
+  const [contactSegmentFilter, setContactSegmentFilter] = useState("");
+  const [contactAttributeFilter, setContactAttributeFilter] = useState({ key: "", value: "" });
+  const [savedContactSegments, setSavedContactSegments] = useState<{ _id: string; name: string }[]>([]);
+  const [contactSection, setContactSection] = useState<"contacts" | "segments">("contacts");
 
   // Ignores responses from older requests when the user types or pages quickly
   const contactRequestId = useRef(0);
@@ -301,7 +333,7 @@ export default function Workspace({
 
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
 
-  const [campaignsLoading, setCampaignsLoading] = useState(false);
+  const [campaignsLoading, setCampaignsLoading] = useState(true);
 
   // ----------------------------------------
   // OTHER PAGE STATES
@@ -310,11 +342,21 @@ export default function Workspace({
   const [agentTab, setAgentTab] = useState("Business profile");
 
   const [adTab, setAdTab] = useState("AI ad agent");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("metaAds") || params.has("metaAdsError")) setAdTab("Leads");
+  }, []);
 
   const [settingsTab, setSettingsTab] =
     useState<ToolTab>("Opt-in management");
 
-  const [templateRemaining, setTemplateRemaining] = useState(3);
+  useEffect(() => {
+    if (page === "Settings" && new URLSearchParams(window.location.search).get("tab") === "profile") {
+      setSettingsTab("My profile");
+    }
+  }, [page]);
+
+  const templateRemaining = 3;
 
   const [whatsappStatus, setWhatsappStatus] = useState<
     "Not connected" | "Pending" | "Connected"
@@ -332,6 +374,61 @@ export default function Workspace({
     }, 3600);
   }, []);
 
+  const refreshNotifications = useCallback(async () => {
+    const result = await apiRequest("/api/notifications?limit=20");
+    setNotifications(result.notifications || []);
+    setUnreadNotifications(result.unread || 0);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void refreshNotifications().catch(() => {});
+    const socket = io(backendOrigin(), { withCredentials: true, transports: ["websocket", "polling"] });
+    socket.on("notification_created", (payload: { notification: InboxNotification }) => {
+      if (!mounted || !payload?.notification) return;
+      setNotifications((current) => [payload.notification, ...current.filter((item) => item._id !== payload.notification._id)].slice(0, 20));
+      setUnreadNotifications((count) => count + 1);
+    });
+    return () => { mounted = false; socket.disconnect(); };
+  }, [refreshNotifications]);
+
+  async function toggleNotifications() {
+    const nextOpen = !notificationsOpen;
+    setNotificationsOpen(nextOpen);
+    if (!nextOpen) return;
+    try {
+      const [feed, preferenceResult] = await Promise.all([apiRequest("/api/notifications?limit=20"), apiRequest("/api/notifications/preferences")]);
+      setNotifications(feed.notifications || []);
+      setUnreadNotifications(feed.unread || 0);
+      setNotificationPreferences({ inAppMessages: true, inAppAssignments: true, emailMessages: false, emailAssignments: false, ...preferenceResult.preferences });
+      setEmailNotificationsConfigured(preferenceResult.emailConfigured === true);
+    } catch (error) { notify(error instanceof Error ? error.message : "Unable to load notifications."); }
+  }
+
+  async function markNotificationRead(notification: InboxNotification) {
+    if (notification.readAt) return;
+    try {
+      await apiRequest(`/api/notifications/${encodeURIComponent(notification._id)}/read`, { method: "PATCH" });
+      setNotifications((items) => items.map((item) => item._id === notification._id ? { ...item, readAt: new Date().toISOString() } : item));
+      setUnreadNotifications((count) => Math.max(0, count - 1));
+    } catch (error) { notify(error instanceof Error ? error.message : "Unable to update notification."); }
+  }
+
+  async function markAllNotificationsRead() {
+    try {
+      await apiRequest("/api/notifications/all/read", { method: "PATCH" });
+      setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
+      setUnreadNotifications(0);
+    } catch (error) { notify(error instanceof Error ? error.message : "Unable to update notifications."); }
+  }
+
+  async function updateNotificationPreference(key: keyof NotificationPreferences, value: boolean) {
+    try {
+      const result = await apiRequest("/api/notifications/preferences", { method: "PATCH", body: JSON.stringify({ [key]: value }) });
+      setNotificationPreferences((current) => ({ ...current, ...result.preferences }));
+    } catch (error) { notify(error instanceof Error ? error.message : "Unable to save notification preference."); }
+  }
+
   // ----------------------------------------
   // NAVIGATION
   // ----------------------------------------
@@ -339,6 +436,17 @@ export default function Workspace({
   function navTo(next: WorkspacePage) {
     router.push(workspaceRoutes[next]);
     setMenuOpen(false);
+  }
+
+  async function signOut() {
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+    } catch {
+      // The local session still needs to leave the protected workspace even if
+      // the server is temporarily unavailable to clear its cookie.
+    } finally {
+      router.replace("/login");
+    }
   }
 
   // ----------------------------------------
@@ -368,8 +476,20 @@ export default function Workspace({
   // ----------------------------------------
 
   useEffect(() => {
-    void refreshCampaigns();
-  }, [refreshCampaigns]);
+    let mounted = true;
+    apiRequest("/api/whatsapp/accounts").then((result) => {
+      if (mounted) setWhatsappStatus(result.accounts?.length ? "Connected" : "Not connected");
+    }).catch(() => { if (mounted) setWhatsappStatus("Not connected"); });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    getCampaigns().then((data) => { if (mounted) setCampaigns(data); })
+      .catch((error) => { if (mounted) notify(error instanceof Error ? error.message : "Unable to load campaigns."); })
+      .finally(() => { if (mounted) setCampaignsLoading(false); });
+    return () => { mounted = false; };
+  }, [notify]);
 
   useEffect(() => {
     if (page !== "Contacts" && page !== "Templates") return;
@@ -378,6 +498,13 @@ export default function Workspace({
       setContactAttributeDefinitions(attributes);
     }).catch((error) => {
       notify(error instanceof Error ? error.message : "Unable to load contact fields.");
+    });
+  }, [page, notify]);
+
+  useEffect(() => {
+    if (page !== "Contacts") return;
+    void fetchContactSegments().then(setSavedContactSegments).catch((error) => {
+      notify(error instanceof Error ? error.message : "Unable to load saved segments.");
     });
   }, [page, notify]);
 
@@ -399,6 +526,11 @@ export default function Workspace({
           consentFilter === "All contacts"
             ? undefined
             : consentFilter === "Opted in",
+        tag: contactTagFilter,
+        source: contactSourceFilter,
+        segmentId: contactSegmentFilter,
+        attributeKey: contactAttributeFilter.key,
+        attributeValue: contactAttributeFilter.value,
       });
 
       if (requestId !== contactRequestId.current) {
@@ -422,7 +554,7 @@ export default function Workspace({
         setContactsLoading(false);
       }
     }
-  }, [contactPage, debouncedSearch, consentFilter, notify]);
+  }, [contactPage, debouncedSearch, consentFilter, contactTagFilter, contactSourceFilter, contactSegmentFilter, contactAttributeFilter, notify]);
 
   // Wait for the user to stop typing before searching
   useEffect(() => {
@@ -436,12 +568,33 @@ export default function Workspace({
 
   // Load contacts on the pages that show them
   useEffect(() => {
-    if (page !== "Contacts" && page !== "History") {
+    if (page !== "Contacts") {
       return;
     }
-
-    void refreshContacts();
-  }, [page, refreshContacts]);
+    let mounted = true;
+    const requestId = contactRequestId.current + 1;
+    contactRequestId.current = requestId;
+    fetchContacts({
+      page: contactPage,
+      search: debouncedSearch,
+      optedIn: consentFilter === "All contacts" ? undefined : consentFilter === "Opted in",
+      tag: contactTagFilter,
+      source: contactSourceFilter,
+      segmentId: contactSegmentFilter,
+      attributeKey: contactAttributeFilter.key,
+      attributeValue: contactAttributeFilter.value,
+    }).then((result) => {
+      if (!mounted || requestId !== contactRequestId.current) return;
+      setPeople(result.contacts);
+      setContactPagination(result.pagination);
+    }).catch((error) => {
+      if (!mounted || requestId !== contactRequestId.current) return;
+      notify(error instanceof Error ? error.message : "Unable to load contacts.");
+    }).finally(() => {
+      if (mounted && requestId === contactRequestId.current) setContactsLoading(false);
+    });
+    return () => { mounted = false; };
+  }, [page, contactPage, debouncedSearch, consentFilter, contactTagFilter, contactSourceFilter, contactSegmentFilter, contactAttributeFilter, notify]);
 
   function changeConsentFilter(value: ConsentFilter) {
     setConsentFilter(value);
@@ -553,11 +706,11 @@ export default function Workspace({
             notify("Workspace switching is a demo control.")
           }
         >
-          <Avatar small />
+          <Avatar person={userPerson} small imageUrl={user?.profilePicture} />
 
           <span>
-            <b>Acme Studio</b>
-            <small>Free trial workspace</small>
+            <b>{user?.name || "Your account"}</b>
+            <small>{user?.workspaceRole === "owner" ? "Workspace owner" : "Workspace member"}</small>
           </span>
 
           <ChevronDown size={15} />
@@ -637,11 +790,11 @@ export default function Workspace({
             className="user-row"
             onClick={() => setProfileOpen(!profileOpen)}
           >
-            <Avatar />
+            <Avatar person={userPerson} imageUrl={user?.profilePicture} />
 
             <span>
-              <b>Aanya Kapoor</b>
-              <small>Owner</small>
+              <b>{user?.name || "Your account"}</b>
+              <small>{user?.workspaceRole || "Member"}</small>
             </span>
 
             <MoreHorizontal size={17} />
@@ -701,7 +854,7 @@ export default function Workspace({
             </button>
 
             <span className="demo-dot">
-              Demo workspace
+              {user?.name || user?.email}
             </span>
 
             <button
@@ -719,11 +872,18 @@ export default function Workspace({
             <button
               className="icon-button notification"
               aria-label="Notifications"
-              onClick={() => notify("You're all caught up.")}
+              aria-expanded={notificationsOpen}
+              onClick={() => void toggleNotifications()}
             >
               <Bell size={18} />
-              <i />
+              {unreadNotifications > 0 && <i />}
             </button>
+
+            {notificationsOpen && <div className="notification-panel" role="dialog" aria-label="Notifications">
+              <header><b>Notifications {unreadNotifications > 0 && <span>({unreadNotifications} unread)</span>}</b><button type="button" className="top-link" disabled={!unreadNotifications} onClick={() => void markAllNotificationsRead()}>Mark all read</button></header>
+              <div className="notification-list">{notifications.length ? notifications.map((notification) => <button type="button" key={notification._id} className={`notification-item${notification.readAt ? " is-read" : ""}`} onClick={() => { void markNotificationRead(notification); setNotificationsOpen(false); if (notification.conversationId) { window.dispatchEvent(new CustomEvent("loopline:open-conversation", { detail: notification.conversationId })); router.push(`/inbox?conversation=${encodeURIComponent(notification.conversationId)}`); } }}><b>{notification.title}</b>{notification.body && <span>{notification.body}</span>}<small>{new Date(notification.createdAt).toLocaleString()}</small></button>) : <p>No notifications yet.</p>}</div>
+              <div className="notification-preferences"><b>In-app alerts</b><label><input type="checkbox" checked={notificationPreferences.inAppMessages} onChange={(event) => void updateNotificationPreference("inAppMessages", event.target.checked)} />New messages</label><label><input type="checkbox" checked={notificationPreferences.inAppAssignments} onChange={(event) => void updateNotificationPreference("inAppAssignments", event.target.checked)} />Assignments</label><b>Email alerts</b><label><input type="checkbox" checked={notificationPreferences.emailMessages} disabled={!emailNotificationsConfigured} onChange={(event) => void updateNotificationPreference("emailMessages", event.target.checked)} />New messages</label><label><input type="checkbox" checked={notificationPreferences.emailAssignments} disabled={!emailNotificationsConfigured} onChange={(event) => void updateNotificationPreference("emailAssignments", event.target.checked)} />Assignments</label>{!emailNotificationsConfigured && <small>Configure SMTP in the backend to enable email delivery.</small>}</div>
+            </div>}
 
             <div className="profile-wrap">
 
@@ -731,18 +891,20 @@ export default function Workspace({
                 className="profile-button"
                 onClick={() => setProfileOpen(!profileOpen)}
               >
-                <Avatar small />
+                <Avatar person={userPerson} small imageUrl={user?.profilePicture} />
                 <ChevronDown size={13} />
               </button>
 
               {profileOpen && (
                 <div className="profile-menu">
 
-                  <b>Aanya Kapoor</b>
+                  <b>{user?.name || "Your account"}</b>
 
-                  <span>aanya@acmestudio.co</span>
+                  <span>{user?.email}</span>
 
-                  <span>Free trial · 5 days remaining</span>
+                  <span>{user?.workspaceRole || "Workspace member"}</span>
+
+                  <button onClick={() => { setProfileOpen(false); router.push(`${workspaceRoutes.Settings}?tab=profile`); }}>Account profile</button>
 
                   <button
                     onClick={() => navTo("Plans & pricing")}
@@ -751,7 +913,7 @@ export default function Workspace({
                   </button>
 
                   <button
-                    onClick={() => router.push("/login")}
+                    onClick={() => void signOut()}
                   >
                     <LogOut size={14} />
                     Sign out
@@ -777,18 +939,18 @@ export default function Workspace({
               notify={notify}
               campaigns={campaigns}
               whatsappStatus={whatsappStatus}
+              userName={user?.name || ""}
             />
           )}
 
           {page === "Live chat" && (
-            <LiveChatView notify={notify} />
+            <LiveChatView />
           )}
 
           {page === "History" && (
             <HistoryView
               search={search}
               setSearch={setSearch}
-              people={people}
               notify={notify}
             />
           )}
@@ -806,7 +968,12 @@ export default function Workspace({
           )}
 
           {page === "Contacts" && (
-            <ContactsView
+            <div className="contacts-workspace">
+              <div className="contacts-section-tabs" role="tablist" aria-label="Contact views">
+                <button type="button" role="tab" aria-selected={contactSection === "contacts"} className={contactSection === "contacts" ? "active" : ""} onClick={() => setContactSection("contacts")}>Contacts</button>
+                <button type="button" role="tab" aria-selected={contactSection === "segments"} className={contactSection === "segments" ? "active" : ""} onClick={() => setContactSection("segments")}>Segments<span>{savedContactSegments.length}</span></button>
+              </div>
+            {contactSection === "contacts" ? <ContactsView
               people={people}
               total={contactPagination.total}
               page={contactPagination.page}
@@ -816,6 +983,17 @@ export default function Workspace({
               search={search}
               setSearch={setSearch}
               consentFilter={consentFilter}
+              tagFilter={contactTagFilter}
+              sourceFilter={contactSourceFilter}
+              segmentFilter={contactSegmentFilter}
+              attributeFilter={contactAttributeFilter}
+              attributes={contactAttributeDefinitions}
+              segments={savedContactSegments}
+              tags={contactTagDefinitions.map((tag) => tag.name)}
+              onTagFilterChange={(tag) => { setContactTagFilter(tag); setContactPage(1); }}
+              onSourceFilterChange={(source) => { setContactSourceFilter(source); setContactPage(1); }}
+              onSegmentFilterChange={(segmentId) => { setContactSegmentFilter(segmentId); setContactPage(1); }}
+              onAttributeFilterChange={(attributeFilter) => { setContactAttributeFilter(attributeFilter); setContactPage(1); }}
               onConsentFilterChange={changeConsentFilter}
               onPageChange={setContactPage}
               onAdd={() => {
@@ -823,8 +1001,32 @@ export default function Workspace({
                 setModal("contact");
               }}
               onImport={() => setModal("import")}
+              onExport={() => void downloadContactsExport().catch((error) => notify(error instanceof Error ? error.message : "Unable to export contacts."))}
               notify={notify}
-            />
+              onUpdate={async (id, patch) => {
+                await updateContactApi(id, patch);
+                await refreshContacts();
+              }}
+              onDelete={async (id) => {
+                await deleteContactApi(id);
+                await refreshContacts();
+              }}
+              onConsent={async (id, optedIn) => {
+                await updateContactConsentApi(id, { optedIn, source: "manual" });
+                await refreshContacts();
+              }}
+              onAddNote={async (id, body) => {
+                const notes = await addContactNote(id, body);
+                await refreshContacts();
+                return notes;
+              }}
+              onSuppression={async (id, list, suppressed) => {
+                const contact = await setContactSuppression(id, { list, suppressed });
+                await refreshContacts();
+                return contact.suppressionLists || [];
+              }}
+            /> : <ContactSegments attributes={contactAttributeDefinitions} notify={notify} />}
+            </div>
           )}
 
           {/* CAMPAIGNS */}
@@ -846,7 +1048,7 @@ export default function Workspace({
           )}
 
           {page === "Templates" && (
-            <TemplatesPage contactFieldSection={templateFieldSection} />
+            children ?? <TemplatesPage contactFieldSection={templateFieldSection} />
           )}
 
           {page === "Ads Manager" && (
@@ -1087,56 +1289,64 @@ function Dashboard({
   notify,
   campaigns,
   whatsappStatus,
+  userName,
 }: {
   onNavigate: (page: WorkspacePage) => void;
   notify: (message: string) => void;
   campaigns: Campaign[];
   whatsappStatus: "Not connected" | "Pending" | "Connected";
+  userName: string;
 }) {
+  const [rangeDays, setRangeDays] = useState("30");
+  const [dashboardData, setDashboardData] = useState<{
+    metrics: { outboundMessages: number; inboundMessages: number; activeConversations: number; optedInContacts: number };
+    dailyConversations: { date: string; count: number }[];
+  } | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    const to = new Date();
+    const from = new Date(to.getTime() - (Number(rangeDays) - 1) * 86400000);
+    apiRequest(`/api/analytics/dashboard?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`)
+      .then((result) => { if (mounted) setDashboardData(result.data); })
+      .catch((error) => { if (mounted) notify(error instanceof Error ? error.message : "Unable to load dashboard analytics."); })
+      .finally(() => { if (mounted) setAnalyticsLoading(false); });
+    return () => { mounted = false; };
+  }, [rangeDays, notify]);
 
   const metrics = [
-    ["Messages sent", "12,486", "+18.4%", MessageSquareText],
-    ["Customers engaged", "3,204", "+12.8%", Users],
-    ["Reply rate", "68.2%", "+4.6%", Activity],
+    ["Outbound messages", dashboardData?.metrics.outboundMessages, MessageSquareText, "Selected date range"],
+    ["Active conversations", dashboardData?.metrics.activeConversations, Users, "Selected date range"],
+    ["Current opted-in contacts", dashboardData?.metrics.optedInContacts, ShieldCheck, "Current contact state"],
   ] as const;
+  const chartValues = dashboardData?.dailyConversations || [];
+  const chartMax = Math.max(1, ...chartValues.map((item) => item.count));
 
   return (
     <>
       <div className="demo-data-banner">
         <ShieldCheck size={14} />
-        Demo dashboard · Sample metrics and activity are
-        illustrative, not live account data.
+        Live workspace metrics · Computed from saved messages, contacts, conversations, and campaigns.
       </div>
 
       <div className="page-title dashboard-title">
 
         <div>
-          <div className="eyebrow">
-            MONDAY, OCTOBER 19, 2026
-          </div>
+          <div className="eyebrow">WORKSPACE OVERVIEW</div>
 
           <h1>
-            Good morning, Aanya <span>✳</span>
+            {userName ? `Welcome, ${userName.split(/\s+/)[0]}` : "Customer operations"}
           </h1>
 
           <p>
-            Here's what's happening with your customer
-            conversations.
+            Track recent conversations, messaging, and consented contacts.
           </p>
         </div>
 
         <div className="title-actions">
 
-          <Button
-            secondary
-            icon={CalendarDays}
-            onClick={() =>
-              notify("Date range is a demo control.")
-            }
-          >
-            Last 30 days
-            <ChevronDown size={13} />
-          </Button>
+          <label className="select dashboard-range">Date range<select value={rangeDays} onChange={(event) => { setAnalyticsLoading(true); setRangeDays(event.target.value); }}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label>
 
           <Button
             icon={Plus}
@@ -1156,7 +1366,7 @@ function Dashboard({
 
           <div className="metric-grid">
 
-            {metrics.map(([label, value, change, Icon]) => (
+            {metrics.map(([label, value, Icon, detail]) => (
               <article className="metric" key={label}>
 
                 <div>
@@ -1167,22 +1377,8 @@ function Dashboard({
                   </i>
                 </div>
 
-                <strong>{value}</strong>
-
-                <small>
-                  <b>{change}</b> vs. previous 30 days
-                </small>
-
-                <div className="sparkline">
-                  {[24, 42, 31, 56, 47, 66, 53, 84, 71, 94].map(
-                    (height, index) => (
-                      <i
-                        key={index}
-                        style={{ height: `${height}%` }}
-                      />
-                    )
-                  )}
-                </div>
+                <strong>{analyticsLoading ? "…" : (value ?? 0).toLocaleString()}</strong>
+                <small>{detail}</small>
 
               </article>
             ))}
@@ -1202,29 +1398,21 @@ function Dashboard({
                 <h2>Conversations over time</h2>
               </div>
 
-              <button
-                className="select"
-                onClick={() =>
-                  notify("Weekly view selected.")
-                }
-              >
-                Weekly
-                <ChevronDown size={13} />
-              </button>
+              <span className="select">Daily · UTC</span>
             </header>
 
             <div className="chart-total">
-              <strong>8,942</strong>
+              <strong>{chartValues.reduce((total, item) => total + item.count, 0).toLocaleString()}</strong>
               <span>conversations</span>
-              <b>↗ 16.2%</b>
+              <small>in the selected range</small>
             </div>
 
             <div className="chart">
 
               <div className="chart-labels">
-                <span>3k</span>
-                <span>2k</span>
-                <span>1k</span>
+                <span>{chartMax}</span>
+                <span>{Math.round(chartMax * 0.66)}</span>
+                <span>{Math.round(chartMax * 0.33)}</span>
                 <span>0</span>
               </div>
 
@@ -1237,56 +1425,12 @@ function Dashboard({
                   <i />
                 </div>
 
-                <svg
-                  viewBox="0 0 700 180"
-                  preserveAspectRatio="none"
-                  aria-label="Conversation activity trending upward"
-                >
-                  <defs>
-                    <linearGradient
-                      id="fill"
-                      x1="0"
-                      x2="0"
-                      y1="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="0"
-                        stopColor="#177c59"
-                        stopOpacity=".2"
-                      />
-
-                      <stop
-                        offset="1"
-                        stopColor="#177c59"
-                        stopOpacity="0"
-                      />
-                    </linearGradient>
-                  </defs>
-
-                  <path
-                    d="M0 145 C45 136 50 119 90 128 S137 105 174 113 S218 78 255 97 S296 112 338 83 S378 93 419 68 S470 77 505 54 S554 75 588 43 S641 62 700 20 V180 H0Z"
-                    fill="url(#fill)"
-                  />
-
-                  <path
-                    d="M0 145 C45 136 50 119 90 128 S137 105 174 113 S218 78 255 97 S296 112 338 83 S378 93 419 68 S470 77 505 54 S554 75 588 43 S641 62 700 20"
-                    fill="none"
-                    stroke="#177c59"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-
-                </svg>
+                {analyticsLoading ? <div className="livechat-empty">Loading analytics…</div> : chartValues.length ? <div className="analytics-bars" aria-label="Daily conversations">{chartValues.map((item) => <span key={item.date} title={`${item.date}: ${item.count} conversations`} style={{ height: `${Math.max(3, item.count / chartMax * 100)}%` }} />)}</div> : <div className="livechat-empty">No conversations in this date range.</div>}
 
                 <div className="chart-days">
-                  <span>Sep 21</span>
-                  <span>Sep 26</span>
-                  <span>Oct 1</span>
-                  <span>Oct 6</span>
-                  <span>Oct 11</span>
-                  <span>Oct 16</span>
-                  <span>Oct 19</span>
+                  <span>{chartValues[0]?.date || ""}</span>
+                  <span>{chartValues[Math.floor(chartValues.length / 2)]?.date || ""}</span>
+                  <span>{chartValues.at(-1)?.date || ""}</span>
                 </div>
 
               </div>
@@ -1360,7 +1504,7 @@ function Dashboard({
 
             <p>
               {whatsappStatus === "Connected"
-                ? "Connected status shown for this local UI demo."
+              ? "Your WhatsApp account is connected and ready for customer messaging."
                 : "Connect a business number to start managing customer conversations in one place."}
             </p>
 
@@ -1397,140 +1541,24 @@ function Dashboard({
 
             <small>
               <ShieldCheck size={13} />
-              Status is a local demo state, not a real
-              connection.
+              Connection status is based on your saved WhatsApp account.
             </small>
 
           </section>
 
-          {/* CHANNEL */}
-
           <section className="panel channel">
-
-            <header>
-              <div>
-                <span className="eyebrow">
-                  ENGAGEMENT
-                </span>
-
-                <h2>By channel</h2>
-              </div>
-
-              <button
-                className="icon-button"
-                onClick={() =>
-                  notify("Channel breakdown is sample data.")
-                }
-              >
-                <MoreHorizontal size={17} />
-              </button>
-            </header>
-
-            <div className="channel-row">
-
-              <div className="donut">
-                <div>
-                  <b>3,204</b>
-                  <small>people</small>
-                </div>
-              </div>
-
-              <div className="legend">
-                <span>
-                  <i />
-                  WhatsApp
-                  <b>72%</b>
-                </span>
-
-                <span>
-                  <i />
-                  Web chat
-                  <b>18%</b>
-                </span>
-
-                <span>
-                  <i />
-                  Other
-                  <b>10%</b>
-                </span>
-              </div>
-
+            <header><div><span className="eyebrow">MESSAGING</span><h2>Message volume</h2></div></header>
+            <div className="message-volume">
+              <div><span>Inbound</span><b>{analyticsLoading ? "—" : (dashboardData?.metrics.inboundMessages ?? 0).toLocaleString()}</b></div>
+              <div><span>Outbound</span><b>{analyticsLoading ? "—" : (dashboardData?.metrics.outboundMessages ?? 0).toLocaleString()}</b></div>
+              <small>Messages in the selected date range</small>
             </div>
-
-          </section>
-
-          {/* TEAM ACTIVITY */}
-
-          <section className="panel activity-panel">
-
-            <header>
-              <div>
-                <span className="eyebrow">
-                  TEAM
-                </span>
-
-                <h2>Recent activity</h2>
-              </div>
-
-              <button
-                className="icon-button"
-                onClick={() => onNavigate("History")}
-              >
-                <ArrowRight size={15} />
-              </button>
-            </header>
-
-            <ActivityLine
-              initials="AK"
-              title="Aanya replied to Olivia"
-              detail="Everyday Tote enquiry · 2m ago"
-            />
-
-            <ActivityLine
-              initials="MR"
-              title="Maya updated a campaign"
-              detail="October product update · 24m ago"
-            />
-
-            <ActivityLine
-              initials="AI"
-              title="Agent answered a question"
-              detail="Shipping & returns · 1h ago"
-            />
-
           </section>
 
         </aside>
 
       </div>
     </>
-  );
-}
-
-// ==========================================
-// ACTIVITY LINE
-// ==========================================
-
-function ActivityLine({
-  initials,
-  title,
-  detail,
-}: {
-  initials: string;
-  title: string;
-  detail: string;
-}) {
-  return (
-    <div className="activity-line">
-
-      <span>{initials}</span>
-
-      <div>
-        <b>{title}</b>
-        <small>{detail}</small>
-      </div>
-
-    </div>
   );
 }
 

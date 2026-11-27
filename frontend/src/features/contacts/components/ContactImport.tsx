@@ -167,7 +167,8 @@ export function ContactImport({ onClose, onImported, notify }: ContactImportProp
           onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
         />
         <small>
-          Columns: name, phone, email, segment, opted_in. Only phone is required.
+          Columns: name, phone, email, segment, opted_in, opted_out, suppressed, tags, and attribute_ followed by a custom field key. Only phone is required.
+          Separate multiple tags with |. Attribute keys must match a custom field defined in your workspace.
           Up to 5 MB and 10,000 rows. Numbers without a country code use the default
           country code.
         </small>

@@ -7,6 +7,7 @@ import {
   Edit,
   MessageSquare,
   Activity,
+  ListChecks,
 } from "lucide-react";
 
 import type {
@@ -23,6 +24,8 @@ interface Props {
   onActivate: (id: string) => void;
 
   onDeactivate: (id: string) => void;
+  onRuns: (workflow: Workflow) => void;
+  onTest: (workflow: Workflow) => void;
 }
 
 export default function WorkflowCard({
@@ -31,6 +34,8 @@ export default function WorkflowCard({
   onDelete,
   onActivate,
   onDeactivate,
+  onRuns,
+  onTest,
 }: Props) {
 
   const statusColor = {
@@ -73,11 +78,7 @@ export default function WorkflowCard({
           <MessageSquare size={16} />
 
           <span>
-            Trigger: {
-              workflow.trigger.type === "any_message"
-                ? "Any incoming message"
-                : "Keyword matching"
-            }
+            Trigger: {workflow.trigger.type === "any_message" ? "Any incoming message" : workflow.trigger.type === "keyword" ? "Keyword matching" : workflow.trigger.type === "scheduled" ? `Scheduled for ${workflow.trigger.scheduledAt ? new Date(workflow.trigger.scheduledAt).toLocaleString() : "one time"}` : `Campaign ${workflow.trigger.eventType?.replace("campaign_", "") || "event"}`}
           </span>
 
         </div>
@@ -131,11 +132,16 @@ export default function WorkflowCard({
 
         <button
           onClick={() => onEdit(workflow)}
+          disabled={workflow.status === "active"}
+          title={workflow.status === "active" ? "Deactivate before editing" : "Edit workflow"}
           className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"
         >
           <Edit size={14} />
           Edit
         </button>
+
+        <button onClick={() => onRuns(workflow)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"><ListChecks size={14} />Run history</button>
+        <button onClick={() => onTest(workflow)} className="flex items-center gap-1 rounded-lg border px-3 py-2 text-sm"><Play size={14} />Dry run</button>
 
 
         {workflow.status === "active" ? (
@@ -163,6 +169,8 @@ export default function WorkflowCard({
 
         <button
           onClick={() => onDelete(workflow._id)}
+          disabled={workflow.status === "active"}
+          title={workflow.status === "active" ? "Deactivate before deleting" : "Delete workflow"}
           className="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
         >
           <Trash2 size={14} />

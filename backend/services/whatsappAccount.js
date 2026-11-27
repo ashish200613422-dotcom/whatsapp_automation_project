@@ -3,6 +3,25 @@ import axios from "axios";
 import config from "../core/config.js";
 
 import WhatsAppAccount from "../models/whatsappAccount.js";
+import { decryptToken, encryptToken } from "../utils/tokenEncryption.js";
+
+const getPlaintextToken = async (account) => {
+    if (!account.accessToken) return null;
+    if (account.tokenExpiresAt && account.tokenExpiresAt <= new Date()) {
+        account.status = "DISCONNECTED";
+        await account.save();
+        const error = new Error("WhatsApp access token expired. Reconnect your WhatsApp account.");
+        error.statusCode = 409;
+        throw error;
+    }
+    if (!account.accessToken.startsWith("enc:v1:")) {
+        const token = account.accessToken;
+        account.accessToken = encryptToken(token);
+        await account.save();
+        return token;
+    }
+    return decryptToken(account.accessToken);
+};
 
 
 const META_BASE_URL =
@@ -24,7 +43,10 @@ export const exchangeCodeForToken = async (code) => {
         }
     );
 
-    return response.data.access_token;
+    return {
+        accessToken: response.data.access_token,
+        expiresAt: response.data.expires_in ? new Date(Date.now() + Number(response.data.expires_in) * 1000) : null
+    };
 };
 
 
@@ -102,44 +124,55 @@ export const connectWhatsAppAccount = async ({
     phoneNumberId
 }) => {
 
+    const callMeta = async (request) => {
+        try {
+            return await request();
+        } catch {
+            const error = new Error("Unable to connect the WhatsApp account right now. Please try again.");
+            error.statusCode = 502;
+            throw error;
+        }
+    };
+
     // Exchange authorization code
 
-    const accessToken = await exchangeCodeForToken(code);
+    const tokenData = await callMeta(() => exchangeCodeForToken(code));
+    const { accessToken } = tokenData;
 
 
     // Subscribe application to WABA
 
-    await subscribeWABA({
+    await callMeta(() => subscribeWABA({
         wabaId,
         accessToken
-    });
+    }));
 
 
     // Get phone numbers
 
-    const phoneNumbers = await getPhoneNumbers({
+    const phoneNumbers = await callMeta(() => getPhoneNumbers({
         wabaId,
         accessToken
-    });
+    }));
 
 
-    const phone = phoneNumbers.find(
-        item => item.id === phoneNumberId
-    );
+    const phone = Array.isArray(phoneNumbers)
+        ? phoneNumbers.find(item => item.id === phoneNumberId)
+        : null;
 
     if (!phone) {
-        throw new Error(
-            "Phone number does not belong to this WhatsApp Business Account"
-        );
+        const error = new Error("Selected phone number does not belong to this WhatsApp Business Account");
+        error.statusCode = 400;
+        throw error;
     }
 
 
     // Get WABA information
 
-    const business = await getWABAInformation({
+    const business = await callMeta(() => getWABAInformation({
         wabaId,
         accessToken
-    });
+    }));
 
 
     // Save account in MongoDB
@@ -160,7 +193,9 @@ export const connectWhatsAppAccount = async ({
 
             businessName: business.name,
 
-            accessToken,
+            accessToken: encryptToken(accessToken),
+
+            tokenExpiresAt: tokenData.expiresAt,
 
             status: "CONNECTED"
         },
@@ -183,27 +218,57 @@ export const getBusinessWhatsAppAccount = async (userId) => {
     }).select("-accessToken");
 
     if (!account) {
-        throw new Error("WhatsApp account is not connected");
+        const error = new Error("WhatsApp account is not connected");
+        error.statusCode = 409;
+        throw error;
     }
 
     return account;
 };
+
+export const listBusinessWhatsAppAccounts = async (userId) => WhatsAppAccount.find({ userId, status: "CONNECTED" }).select("-accessToken").sort({ createdAt: -1 }).lean();
+
+export const encryptLegacyWhatsAppTokens = async () => {
+    const accounts = await WhatsAppAccount.find({ accessToken: { $not: /^enc:v1:/ } }).select("+accessToken");
+    for (const account of accounts) {
+        account.accessToken = encryptToken(account.accessToken);
+        await account.save();
+    }
+    return accounts.length;
+};
+
+export const getBusinessWhatsAppAccountWithToken = async (userId, wabaId) => {
+    const query = { userId, status: "CONNECTED" };
+    if (wabaId) query.wabaId = wabaId;
+    const account = await WhatsAppAccount.findOne(query).select("+accessToken");
+    if (!account) {
+        const error = new Error("No connected WhatsApp account found");
+        error.statusCode = 404;
+        throw error;
+    }
+    account.accessToken = await getPlaintextToken(account);
+    return account;
+};
 // 6. Get WhatsApp access token for a business user
 
-export const getWhatsAppAccessToken = async (userId) => {
+export const getWhatsAppAccessToken = async (userId, phoneNumberId) => {
 
-    const account = await WhatsAppAccount.findOne({
+    const query = {
         userId,
         status: "CONNECTED"
-    }).select("+accessToken");
+    };
+    if (phoneNumberId) query.phoneNumberId = phoneNumberId;
+    const account = await WhatsAppAccount.findOne(query).select("+accessToken");
 
     if (!account) {
-        throw new Error("WhatsApp account is not connected");
+        const error = new Error("WhatsApp account is not connected");
+        error.statusCode = 409;
+        throw error;
     }
 
     if (!account.accessToken) {
         throw new Error("WhatsApp access token not found");
     }
 
-    return account.accessToken;
+    return getPlaintextToken(account);
 };

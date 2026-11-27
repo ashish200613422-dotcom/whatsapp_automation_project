@@ -1,6 +1,7 @@
 export type CampaignStatus =
   | "draft"
   | "scheduled"
+  | "cancelled"
   | "running"
   | "paused"
   | "completed"
@@ -8,14 +9,16 @@ export type CampaignStatus =
 
 export type RecipientStatus =
   | "pending"
+  | "sending"
   | "sent"
   | "delivered"
   | "read"
-  | "failed";
+  | "failed"
+  | "unknown";
 
 export interface CampaignRecipient {
   phone: string;
-  optedIn: boolean;
+  optedIn?: boolean;
   status?: RecipientStatus;
   error?: string;
 }
@@ -36,6 +39,8 @@ export interface Campaign {
   phoneNumberId?: string;
 
   recipients?: CampaignRecipient[];
+  audience?: { type: "manual" | "all" | "tag" | "segment" | "campaign"; value?: string; campaignId?: string; filter?: "sent" | "delivered" | "read" | "failed" | "clicked" | "replied" };
+  stats?: { total?: number; sent?: number; delivered?: number; read?: number; failed?: number; unknown?: number; replied?: number; replyCount?: number; clicked?: number; clickCount?: number };
 
   scheduledAt?: string;
   createdAt?: string;
@@ -56,10 +61,14 @@ export interface CreateCampaignPayload {
   phoneNumberId: string;
 
   components?: unknown[];
+  variableMappings?: Record<string, string>;
+  trackingTargets?: Record<string, string>;
 
   recipients: CampaignRecipient[];
+  audience?: { type: "manual" | "all" | "tag" | "segment" | "campaign"; value?: string; campaignId?: string; filter?: string };
 
   scheduledAt?: string;
+  timezone?: string;
 }
 
 export interface CampaignAnalytics {
@@ -71,6 +80,13 @@ export interface CampaignAnalytics {
   delivered?: number;
   read?: number;
   failed?: number;
+  unknown?: number;
+  replied?: number;
+  replyCount?: number;
+  conversionCount?: number;
+  conversionsByCurrency?: Array<{ currency: string; value: number; count: number }>;
+  clicked?: number;
+  clickCount?: number;
 
   [key: string]: unknown;
 }

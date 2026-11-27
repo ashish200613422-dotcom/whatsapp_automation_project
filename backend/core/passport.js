@@ -4,10 +4,6 @@ import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 
 import config from "./config.js";
 
-import {
-    findOrCreateGoogleUser
-} from "../services/googleAuth.js";
-
 passport.use(
     new GoogleStrategy(
         {
@@ -21,13 +17,9 @@ passport.use(
         },
 
         async (accessToken, refreshToken, profile, done) => {
-            try {
-                const user = await findOrCreateGoogleUser(profile);
-
-                return done(null, user);
-            } catch (error) {
-                return done(error, null);
-            }
+            // Account creation/linking is purpose-bound and handled by the callback
+            // controller after validating the signed, single-use OAuth state.
+            return done(null, profile);
         }
     )
 );

@@ -1,8 +1,8 @@
 import { Server } from "socket.io";
-import jwt from "jsonwebtoken";
-import * as cookie from "cookie";;
 
 import config from "./config.js";
+import { authenticateSocketCookie, getSocketRooms } from "./socketAuth.js";
+import User from "../models/user.js";
 
 let io;
 
@@ -10,43 +10,43 @@ export const initializeSocket = (httpServer) => {
 
   io = new Server(httpServer, {
     cors: {
-      origin: config.frontendUrl,
+      origin: config.frontendUrls,
       credentials: true,
     },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
 
-      const cookies = cookie.parse(
-        socket.handshake.headers.cookie || ""
-      );
-
-      const token = cookies.access_token;
-
-      if (!token) {
-        return next(new Error("Authentication required"));
+      let decoded;
+      try {
+        decoded = authenticateSocketCookie(socket.handshake.headers.cookie || "");
+      } catch (error) {
+        return next(error);
       }
 
-      const decoded = jwt.verify(
-        token,
-        config.JWT_SECRET
-      );
-
-      socket.userId = decoded.sub;
+      const member = await User.findById(decoded.sub).select("workspaceId workspaceRole memberStatus");
+      if (!member || member.memberStatus !== "active") return next(new Error("Workspace membership is inactive"));
+      if (!member.workspaceId) {
+        member.workspaceId = member._id;
+        member.workspaceRole = "owner";
+        await member.save();
+      }
+      socket.userId = member.workspaceId.toString();
+      socket.memberId = member._id.toString();
 
       next();
 
-    } catch (error) {
-      next(new Error("Invalid authentication"));
+    } catch {
+      next(new Error("Authentication verification failed"));
     }
   });
 
   io.on("connection", (socket) => {
 
-    const room = `user:${socket.userId}`;
-
-    socket.join(room);
+    for (const room of getSocketRooms({ workspaceId: socket.userId, memberId: socket.memberId })) {
+      socket.join(room);
+    }
 
     console.log("User connected:", socket.userId);
 

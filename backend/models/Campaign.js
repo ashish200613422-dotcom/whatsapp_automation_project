@@ -1,5 +1,13 @@
 import mongoose from "mongoose";
 import { whatsappDB } from "../core/database.js";
+const trackedLinkSchema = new mongoose.Schema({
+    token: { type: String, required: true },
+    buttonIndex: { type: Number, required: true },
+    targetUrl: { type: String, required: true },
+    clickCount: { type: Number, default: 0 },
+    clickedAt: Date,
+}, { _id: false });
+
 const recipientSchema = new mongoose.Schema(
     {
         phone: {
@@ -18,14 +26,19 @@ const recipientSchema = new mongoose.Schema(
             default: false
         },
 
+        components: { type: Array, default: [] },
+        personalizedValues: { type: mongoose.Schema.Types.Mixed, default: {} },
+
         status: {
             type: String,
             enum: [
                 "pending",
+                "sending",
                 "sent",
                 "delivered",
                 "read",
-                "failed"
+                "failed",
+                "unknown"
             ],
             default: "pending"
         },
@@ -39,6 +52,16 @@ const recipientSchema = new mongoose.Schema(
             type: String,
             default: null
         },
+
+        attemptCount: { type: Number, default: 0 },
+        requestKey: { type: String, default: null },
+        sendStartedAt: Date,
+        nextAttemptAt: { type: Date, default: null },
+        replyCount: { type: Number, default: 0 },
+        replyAt: Date,
+        replyMessageIds: { type: [String], default: [] },
+        trackedLinks: { type: [trackedLinkSchema], default: [] },
+        clickedAt: Date,
 
         sentAt: Date,
         deliveredAt: Date,
@@ -55,6 +78,8 @@ const campaignSchema = new mongoose.Schema(
             required: true,
             index: true
         },
+        duplicatedFrom: { type: mongoose.Schema.Types.ObjectId, ref: "Campaign", default: null },
+        retryOf: { type: mongoose.Schema.Types.ObjectId, ref: "Campaign", default: null },
 
         name: {
             type: String,
@@ -91,11 +116,14 @@ const campaignSchema = new mongoose.Schema(
             type: Array,
             default: []
         },
+        variableMappings: { type: mongoose.Schema.Types.Mixed, default: {} },
 
         phoneNumberId: {
             type: String,
             required: true
         },
+
+        audience: { type: mongoose.Schema.Types.Mixed, default: { type: "manual" } },
 
         recipients: [
             recipientSchema
@@ -106,6 +134,7 @@ const campaignSchema = new mongoose.Schema(
             enum: [
                 "draft",
                 "scheduled",
+                "cancelled",
                 "running",
                 "paused",
                 "completed",
@@ -118,9 +147,11 @@ const campaignSchema = new mongoose.Schema(
             type: Date,
             default: null
         },
+        timezone: { type: String, default: "UTC", trim: true },
 
         startedAt: Date,
         completedAt: Date,
+        workerLeaseUntil: { type: Date, default: null, index: true },
 
         stats: {
             total: {
@@ -143,6 +174,13 @@ const campaignSchema = new mongoose.Schema(
                 default: 0
             },
 
+            replied: { type: Number, default: 0 },
+            replyCount: { type: Number, default: 0 },
+            clicked: { type: Number, default: 0 },
+            clickCount: { type: Number, default: 0 },
+
+            unknown: { type: Number, default: 0 },
+
             failed: {
                 type: Number,
                 default: 0
@@ -159,6 +197,10 @@ campaignSchema.index({
     userId: 1,
     createdAt: -1
 });
+campaignSchema.index({ userId: 1, "recipients.phone": 1, createdAt: -1 });
+campaignSchema.index({ status: 1, scheduledAt: 1, workerLeaseUntil: 1, createdAt: 1 });
+campaignSchema.index({ "recipients.trackedLinks.token": 1 }, { unique: true, sparse: true });
+campaignSchema.index({ retryOf: 1 }, { unique: true, partialFilterExpression: { retryOf: { $type: "objectId" } } });
 
 
 const Campaign = whatsappDB.model(

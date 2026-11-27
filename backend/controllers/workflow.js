@@ -1,10 +1,10 @@
-import * as workflow from "../services/workflow.js";
+import * as workflowService from "../services/workflow.js";
 
 
 export const create = async (req, res, next) => {
   try {
 
-    const workflow = await workflow.createWorkflow(
+    const savedWorkflow = await workflowService.createWorkflow(
       req.user.id,
       req.body
     );
@@ -12,7 +12,7 @@ export const create = async (req, res, next) => {
     res.status(201).json({
       success: true,
       message: "Workflow created successfully",
-      data: workflow,
+      data: savedWorkflow,
     });
 
   } catch (error) {
@@ -24,7 +24,7 @@ export const create = async (req, res, next) => {
 export const getAll = async (req, res, next) => {
   try {
 
-    const workflows = await workflow.getWorkflows(
+    const workflows = await workflowService.getWorkflows(
       req.user.id
     );
 
@@ -42,12 +42,12 @@ export const getAll = async (req, res, next) => {
 export const getOne = async (req, res, next) => {
   try {
 
-    const workflow = await workflow.getWorkflowById(
+    const savedWorkflow = await workflowService.getWorkflowById(
       req.user.id,
       req.params.id
     );
 
-    if (!workflow) {
+    if (!savedWorkflow) {
       return res.status(404).json({
         success: false,
         message: "Workflow not found",
@@ -56,7 +56,7 @@ export const getOne = async (req, res, next) => {
 
     res.json({
       success: true,
-      data: workflow,
+      data: savedWorkflow,
     });
 
   } catch (error) {
@@ -68,13 +68,13 @@ export const getOne = async (req, res, next) => {
 export const update = async (req, res, next) => {
   try {
 
-    const workflow = await workflow.updateWorkflow(
+    const savedWorkflow = await workflowService.updateWorkflow(
       req.user.id,
       req.params.id,
       req.body
     );
 
-    if (!workflow) {
+    if (!savedWorkflow) {
       return res.status(404).json({
         success: false,
         message: "Workflow not found",
@@ -84,7 +84,7 @@ export const update = async (req, res, next) => {
     res.json({
       success: true,
       message: "Workflow updated successfully",
-      data: workflow,
+      data: savedWorkflow,
     });
 
   } catch (error) {
@@ -96,12 +96,12 @@ export const update = async (req, res, next) => {
 export const remove = async (req, res, next) => {
   try {
 
-    const workflow = await workflow.deleteWorkflow(
+    const savedWorkflow = await workflowService.deleteWorkflow(
       req.user.id,
       req.params.id
     );
 
-    if (!workflow) {
+    if (!savedWorkflow) {
       return res.status(404).json({
         success: false,
         message: "Workflow not found",
@@ -122,12 +122,12 @@ export const remove = async (req, res, next) => {
 export const activate = async (req, res, next) => {
   try {
 
-    const workflow = await workflow.activateWorkflow(
+    const savedWorkflow = await workflowService.activateWorkflow(
       req.user.id,
       req.params.id
     );
 
-    if (!workflow) {
+    if (!savedWorkflow) {
       return res.status(404).json({
         success: false,
         message: "Workflow not found",
@@ -137,7 +137,7 @@ export const activate = async (req, res, next) => {
     res.json({
       success: true,
       message: "Workflow activated successfully",
-      data: workflow,
+      data: savedWorkflow,
     });
 
   } catch (error) {
@@ -149,12 +149,12 @@ export const activate = async (req, res, next) => {
 export const deactivate = async (req, res, next) => {
   try {
 
-    const workflow = await workflow.deactivateWorkflow(
+    const savedWorkflow = await workflowService.deactivateWorkflow(
       req.user.id,
       req.params.id
     );
 
-    if (!workflow) {
+    if (!savedWorkflow) {
       return res.status(404).json({
         success: false,
         message: "Workflow not found",
@@ -164,10 +164,34 @@ export const deactivate = async (req, res, next) => {
     res.json({
       success: true,
       message: "Workflow deactivated successfully",
-      data: workflow,
+      data: savedWorkflow,
     });
 
   } catch (error) {
     next(error);
   }
+};
+
+export const getRuns = async (req, res, next) => {
+  try {
+    const page = Number(req.query.page || 1);
+    const limit = Number(req.query.limit || 25);
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) return res.status(400).json({ success: false, message: "page must be positive and limit must be between 1 and 100" });
+    const data = await workflowService.getWorkflowRuns(req.user.id, req.params.id, { page, limit });
+    return res.json({ success: true, data });
+  } catch (error) { next(error); }
+};
+
+export const retryRun = async (req, res, next) => {
+  try {
+    const run = await workflowService.retryWorkflowRun(req.user.id, req.params.id, req.params.runId);
+    return res.status(202).json({ success: true, data: run });
+  } catch (error) { next(error); }
+};
+
+export const test = async (req, res, next) => {
+  try {
+    const result = await workflowService.testWorkflow(req.user.id, req.params.id, req.body || {});
+    return res.json({ success: true, data: result });
+  } catch (error) { next(error); }
 };

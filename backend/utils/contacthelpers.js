@@ -144,8 +144,11 @@ export const FIELD_ALIASES = {
     name: ["name", "fullname", "contactname", "customername"],
     phone: ["phone", "phonenumber", "mobile", "mobilenumber", "whatsapp", "whatsappnumber", "contactnumber", "number", "cell"],
     email: ["email", "emailaddress", "mail"],
-    segment: ["segment", "group", "tag", "tags", "category", "list"],
-    optedIn: ["optedin", "optin", "consent", "whatsappconsent", "subscribed"]
+    segment: ["segment", "group", "category", "list"],
+    tags: ["tag", "tags"],
+    optedIn: ["optedin", "optin", "consent", "whatsappconsent", "subscribed"],
+    optedOut: ["optedout", "optout", "unsubscribed"],
+    suppressed: ["suppressed"]
 };
 
 const pickField = (record, field) => {
@@ -168,7 +171,11 @@ export const recordToContactFields = (record) => ({
     phone: pickField(record, "phone"),
     email: pickField(record, "email"),
     segment: pickField(record, "segment"),
-    optedIn: pickField(record, "optedIn")
+    optedIn: pickField(record, "optedIn"),
+    optedOut: pickField(record, "optedOut"),
+    suppressed: pickField(record, "suppressed"),
+    tags: String(pickField(record, "tags") || "").split(/[|;]/).map((tag) => tag.trim()).filter(Boolean),
+    attributes: Object.fromEntries(Object.entries(record).filter(([header]) => header.startsWith("attribute")).map(([header, value]) => [header.slice("attribute".length).replace(/^_+/, ""), value]).filter(([key, value]) => key && String(value ?? "").trim() !== ""))
 });
 
 
@@ -246,6 +253,17 @@ export const processContactRows = (rows, options = {}) => {
             continue;
         }
 
+        const parsedOptOut = parseBoolean(data.optedOut);
+        const parsedSuppressed = parseBoolean(data.suppressed);
+        if (parsedOptOut === undefined || parsedSuppressed === undefined) {
+            fail("Opt-out and suppression values must be yes/no or true/false");
+            continue;
+        }
+        if (parsedOptIn === true && parsedOptOut === true) {
+            fail("A contact cannot be opted in and opted out at the same time");
+            continue;
+        }
+
         if (seenPhones.has(phoneResult.phone)) {
             duplicatesInFile.push({ row, phone: rawPhone });
             continue;
@@ -259,7 +277,11 @@ export const processContactRows = (rows, options = {}) => {
             phone: phoneResult.phone,
             email: emailResult.email,
             segment,
-            optedIn: parsedOptIn ?? defaultOptedIn
+            optedIn: parsedOptIn ?? defaultOptedIn,
+            optedOut: parsedOptOut === true,
+            suppressed: parsedSuppressed === true,
+            tags: Array.isArray(data.tags) ? [...new Set(data.tags.map((tag) => String(tag).trim()).filter(Boolean))] : [],
+            attributes: data.attributes && typeof data.attributes === "object" && !Array.isArray(data.attributes) ? data.attributes : {}
         });
     }
 

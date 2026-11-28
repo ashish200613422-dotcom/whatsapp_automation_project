@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { apiRequest } from "../../../lib/api";
 
 export type AuthenticatedUser = {
@@ -22,9 +22,9 @@ type AuthenticatedUserContextValue = {
 
 const AuthenticatedUserContext = createContext<AuthenticatedUserContextValue | null>(null);
 
-export function AuthenticatedUserProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthenticatedUser | null>(null);
-  const [loading, setLoading] = useState(true);
+export function AuthenticatedUserProvider({ children, initialUser }: { children: ReactNode; initialUser: AuthenticatedUser }) {
+  const [user, setUser] = useState<AuthenticatedUser | null>(initialUser);
+  const [loading, setLoading] = useState(false);
 
   const refreshUser = useCallback(async () => {
     const result = await apiRequest("/api/auth/me");
@@ -32,12 +32,6 @@ export function AuthenticatedUserProvider({ children }: { children: ReactNode })
     setUser(result.user as AuthenticatedUser);
     return result.user as AuthenticatedUser;
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    refreshUser().catch(() => { if (active) setUser(null); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [refreshUser]);
 
   return <AuthenticatedUserContext.Provider value={{ user, loading, refreshUser }}>{children}</AuthenticatedUserContext.Provider>;
 }

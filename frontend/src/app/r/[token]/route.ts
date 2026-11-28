@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { apiUrl } from "@/lib/apiUrl";
+const backendInternalUrl = (process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ token: string }> }) {
   const { token } = await context.params;
-  const response = await fetch(apiUrl(`/api/campaign-tracking/${encodeURIComponent(token)}`), {
+  const response = await fetch(`${backendInternalUrl}/api/campaign-tracking/${encodeURIComponent(token)}`, {
     cache: "no-store",
     redirect: "manual",
   }).catch(() => null);

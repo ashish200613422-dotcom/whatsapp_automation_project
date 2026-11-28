@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "../../../lib/api";
-import { backendOrigin } from "../../../lib/apiUrl";
 
 type Page = { pageId: string; name: string; leadgenSubscribed: boolean };
 type Connection = { metaUserId: string; pages: Page[]; adAccounts: { adAccountId: string; name: string; currency: string }[]; leadTagNames: string[]; leadRoutingGroupId?: string | null };
@@ -21,6 +20,7 @@ export function MetaAdsManagement() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [canManageAds, setCanManageAds] = useState(false);
+  const [publicOrigin, setPublicOrigin] = useState("");
 
   const refresh = useCallback(async () => {
     setError("");
@@ -36,6 +36,7 @@ export function MetaAdsManagement() {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
+    setPublicOrigin(window.location.origin);
     const query = new URLSearchParams(window.location.search);
     if (query.has("metaAdsError")) setError(query.get("metaAdsError") || "Meta connection failed.");
     if (query.get("metaAds") === "connected") setNotice("Meta assets connected. Configure lead rules and confirm each Page is subscribed.");
@@ -60,11 +61,10 @@ export function MetaAdsManagement() {
     finally { setBusy(false); }
   }
 
-  const apiBase = backendOrigin();
   return <div className="ads-sample-view">
     {error && <div className="notice" role="alert">{error}</div>}
     {notice && <div className="notice" role="status">{notice}</div>}
-    {!connection && <div className="panel p-5"><b>Connect Meta Business</b><p>Authorize Page lead retrieval and read access to linked ad account insights. Loopline does not create or edit ads.</p>{canManageAds ? <a className="button button-primary" href={`${apiBase}/api/ads/connect`}>Connect Facebook and Meta Ads</a> : <p className="plan-muted">Ask a workspace owner or admin to connect Meta assets.</p>}<p className="mt-3 text-xs">Webhook callback: {apiBase}/api/ads/webhook. Add this URL in the Meta app dashboard, subscribe to Page → leadgen, and set the webhook verify token to the backend WEBHOOK_VERIFY_TOKEN.</p></div>}
+    {!connection && <div className="panel p-5"><b>Connect Meta Business</b><p>Authorize Page lead retrieval and read access to linked ad account insights. Loopline does not create or edit ads.</p>{canManageAds ? <a className="button button-primary" href="/api/ads/connect">Connect Facebook and Meta Ads</a> : <p className="plan-muted">Ask a workspace owner or admin to connect Meta assets.</p>}<p className="mt-3 text-xs">Webhook callback: {publicOrigin}/api/ads/webhook. Add this URL in the Meta app dashboard, subscribe to Page → leadgen, and set the webhook verify token to the backend WEBHOOK_VERIFY_TOKEN.</p></div>}
     {connection && <>
       <div className="plan-card tool-subcard"><header className="plan-card-heading"><span><b>Connected Meta assets</b><small>Meta user {connection.metaUserId} · {connection.adAccounts.length} ad accounts</small></span>{canManageAds && <button className="button button-secondary" type="button" disabled={busy} onClick={() => void disconnect()}>Disconnect</button>}</header>
         {connection.pages.map((page) => <div className="tool-list-row" key={page.pageId}><span><b>{page.name}</b><small>Page {page.pageId} · leadgen {page.leadgenSubscribed ? "subscribed" : "not subscribed"}</small></span>{canManageAds && !page.leadgenSubscribed && <button className="button button-secondary" type="button" disabled={busy} onClick={() => void subscribe(page)}>Subscribe leads</button>}</div>)}
